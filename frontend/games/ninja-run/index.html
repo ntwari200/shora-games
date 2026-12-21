@@ -371,31 +371,28 @@ animation: textPulse 1.5s ease-in-out infinite;
 
 /*
    RESPONSIVE CONSTRUCT 2 VIEWPORT
-   The project stays at its original 1280 x 720 resolution.
-   The CSS only scales the displayed canvas proportionally so
-   the complete 16:9 game remains visible without cropping.
+   Keep the original 1280 x 720 project. Do NOT force CSS width/height
+   on the canvas: Construct 2's cr_sizeCanvas() must set the displayed
+   dimensions so its mouse/touch coordinate mapping stays synchronized.
+   The full-screen wrapper provides a centered viewport; the runtime
+   remains responsible for sizing the actual canvas inside it.
 */
-canvas{
+#c2canvas{
   display:block;
-  width:min(100vw, 177.7778vh) !important;
-  height:min(56.25vw, 100vh) !important;
-  width:min(100vw, 177.7778dvh) !important;
-  height:min(56.25vw, 100dvh) !important;
-  max-width:100vw;
-  max-height:100vh;
-  max-height:100dvh;
+  max-width:100%;
+  max-height:100%;
   border-radius:clamp(0px, 1.5vw, 20px);
   box-shadow:0 0 40px rgba(0,162,255,.45);
+  touch-action:none;
 }
 
 #c2canvasdiv{
   display:none;
   position:fixed;
   inset:0;
-  width:100vw !important;
-  height:100vh !important;
-  height:100dvh !important;
-  margin:0 !important;
+  width:100%;
+  height:100%;
+  margin:0;
   padding:0;
   align-items:center;
   justify-content:center;
