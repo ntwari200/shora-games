@@ -29,11 +29,13 @@ html,body{
 
 width:100%;
 height:100%;
+height:100dvh;
 overflow:hidden;
 
 background:
 linear-gradient(180deg,#07111f,#0b1830,#05070d);
 
+/* Keep the game viewport centered on every device. */
 display:flex;
 justify-content:center;
 align-items:center;
@@ -367,22 +369,37 @@ animation: textPulse 1.5s ease-in-out infinite;
    CANVAS
    ============================================================ */
 
+/*
+   RESPONSIVE CONSTRUCT 2 VIEWPORT
+   The project stays at its original 1280 x 720 resolution.
+   The CSS only scales the displayed canvas proportionally so
+   the complete 16:9 game remains visible without cropping.
+*/
 canvas{
-
-border-radius:20px;
-
-box-shadow:
-
-0 0 40px rgba(0,162,255,.45);
-
+  display:block;
+  width:min(100vw, 177.7778vh) !important;
+  height:min(56.25vw, 100vh) !important;
+  width:min(100vw, 177.7778dvh) !important;
+  height:min(56.25vw, 100dvh) !important;
+  max-width:100vw;
+  max-height:100vh;
+  max-height:100dvh;
+  border-radius:clamp(0px, 1.5vw, 20px);
+  box-shadow:0 0 40px rgba(0,162,255,.45);
 }
 
 #c2canvasdiv{
-
-display:none;
-
-margin:auto;
-
+  display:none;
+  position:fixed;
+  inset:0;
+  width:100vw !important;
+  height:100vh !important;
+  height:100dvh !important;
+  margin:0 !important;
+  padding:0;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
 }
 
 /* ============================================================
@@ -522,7 +539,7 @@ setTimeout(function(){
 
 document.getElementById("loader").style.display="none";
 
-document.getElementById("c2canvasdiv").style.display="block";
+document.getElementById("c2canvasdiv").style.display="flex";
 
 cr_createRuntime("c2canvas");
 
