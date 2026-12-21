@@ -29,16 +29,12 @@ html,body{
 
 width:100%;
 height:100%;
-height:100dvh;
 overflow:hidden;
 
 background:
 linear-gradient(180deg,#07111f,#0b1830,#05070d);
 
-/* Keep the game viewport centered on every device. */
-display:flex;
-justify-content:center;
-align-items:center;
+display:block;
 
 }
 
@@ -369,34 +365,24 @@ animation: textPulse 1.5s ease-in-out infinite;
    CANVAS
    ============================================================ */
 
-/*
-   RESPONSIVE CONSTRUCT 2 VIEWPORT
-   Keep the original 1280 x 720 project. Do NOT force CSS width/height
-   on the canvas: Construct 2's cr_sizeCanvas() must set the displayed
-   dimensions so its mouse/touch coordinate mapping stays synchronized.
-   The full-screen wrapper provides a centered viewport; the runtime
-   remains responsible for sizing the actual canvas inside it.
-*/
-#c2canvas{
-  display:block;
-  max-width:100%;
-  max-height:100%;
-  border-radius:clamp(0px, 1.5vw, 20px);
-  box-shadow:0 0 40px rgba(0,162,255,.45);
-  touch-action:none;
+canvas{
+
+border-radius:20px;
+
+box-shadow:
+
+0 0 40px rgba(0,162,255,.45);
+
 }
 
 #c2canvasdiv{
   display:none;
-  position:fixed;
-  inset:0;
-  width:100%;
-  height:100%;
-  margin:0;
-  padding:0;
-  align-items:center;
-  justify-content:center;
-  overflow:hidden;
+  margin:0; /* Construct 2 sets the exact offset and dimensions */
+}
+
+#c2canvas{
+  display:block;
+  touch-action:none;
 }
 
 /* ============================================================
@@ -519,11 +505,8 @@ Your browser does not support HTML5.
 jQuery(window).resize(function(){
 
 cr_sizeCanvas(
-
-jQuery(window).width(),
-
-jQuery(window).height()
-
+  window.innerWidth,
+  window.innerHeight
 );
 
 });
@@ -536,7 +519,7 @@ setTimeout(function(){
 
 document.getElementById("loader").style.display="none";
 
-document.getElementById("c2canvasdiv").style.display="flex";
+document.getElementById("c2canvasdiv").style.display="block";
 
 cr_createRuntime("c2canvas");
 
