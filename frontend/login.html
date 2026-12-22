@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/ntwari200/shora-games/main/frontend/assets/icons/shora-icon.png">
-    <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/ntwari200/shora-games/main/frontend/assets/icons/shora-icon.png">
-    <meta name="theme-color" content="#06111F">
+    <!-- ===== FAVICON ===== -->
+<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/ntwari200/shora-games/main/frontend/assets/icons/shora-icon.png">
+<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/ntwari200/shora-games/main/frontend/assets/icons/shora-icon.png">
+<meta name="theme-color" content="#06111F">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
     <title>Shora Games — Login</title>
@@ -11,6 +12,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
+        /* ========================================
+           SHORA GAMES - LOGIN PAGE
+           ======================================== */
+
         :root {
             --bg: #06111F;
             --bg2: #0B1F36;
@@ -41,38 +46,66 @@
             justify-content: center;
         }
 
-        .bg-layer { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+        .bg-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+        }
+
         .bg-layer::before {
-            content: ''; position: absolute; inset: 0;
+            content: '';
+            position: absolute;
+            inset: 0;
             background: linear-gradient(135deg, var(--bg) 0%, var(--bg2) 50%, var(--bg3) 100%);
         }
+
         .bg-layer::after {
-            content: ''; position: absolute; top: 50%; left: 50%;
-            width: 100%; height: 100%;
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 100%;
+            height: 100%;
             background: radial-gradient(circle at center, rgba(0, 191, 255, 0.08) 0%, transparent 70%);
             transform: translate(-50%, -50%);
             animation: glowPulse 6s ease-in-out infinite;
         }
+
         @keyframes glowPulse {
             0%, 100% { opacity: 0.5; transform: translate(-50%, -50%) scale(1); }
             50% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
         }
 
         .grid-overlay {
-            position: fixed; inset: 0;
+            position: fixed;
+            inset: 0;
             background-image:
                 linear-gradient(rgba(0, 191, 255, 0.03) 1px, transparent 1px),
                 linear-gradient(90deg, rgba(0, 191, 255, 0.03) 1px, transparent 1px);
             background-size: 40px 40px;
-            pointer-events: none; z-index: 1;
+            pointer-events: none;
+            z-index: 1;
         }
 
-        .particles { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
-        .particle {
-            position: absolute; width: 2px; height: 2px;
-            background: var(--primary); border-radius: 50%;
-            opacity: 0; animation: float-particle linear infinite;
+        .particles {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 1;
+            overflow: hidden;
         }
+
+        .particle {
+            position: absolute;
+            width: 2px;
+            height: 2px;
+            background: var(--primary);
+            border-radius: 50%;
+            opacity: 0;
+            animation: float-particle linear infinite;
+        }
+
         @keyframes float-particle {
             0% { opacity: 0; transform: translateY(0) scale(0); }
             10% { opacity: 0.6; }
@@ -81,17 +114,25 @@
         }
 
         .glow-line {
-            position: fixed; left: 0; width: 100%; height: 1px;
+            position: fixed;
+            left: 0;
+            width: 100%;
+            height: 1px;
             background: linear-gradient(90deg, transparent, var(--primary), transparent);
             box-shadow: 0 0 20px var(--primary);
-            opacity: 0.3; pointer-events: none; z-index: 1;
+            opacity: 0.3;
+            pointer-events: none;
+            z-index: 1;
         }
         .glow-line-top { top: 80px; }
         .glow-line-bottom { bottom: 80px; }
 
         .container {
-            position: relative; z-index: 2;
-            width: 100%; max-width: 480px; padding: 20px;
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 480px;
+            padding: 20px;
         }
 
         .login-card {
@@ -101,90 +142,151 @@
             border-radius: 28px;
             padding: 2.5rem 2rem;
             box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
-            position: relative; overflow: hidden;
+            position: relative;
+            overflow: hidden;
             animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
         }
+
         .login-card::before {
-            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
             background: linear-gradient(90deg, transparent, var(--primary), transparent);
             opacity: 0.5;
         }
+
         .login-card::after {
-            content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px;
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
             background: linear-gradient(90deg, transparent, var(--primary), transparent);
             opacity: 0.3;
         }
+
         @keyframes slideUp {
             from { opacity: 0; transform: translateY(40px); }
             to { opacity: 1; transform: translateY(0); }
         }
 
         .logo { text-align: center; margin-bottom: 2rem; }
+
         .logo-icon {
-            display: inline-flex; align-items: center; justify-content: center;
-            width: 64px; height: 64px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 64px;
+            height: 64px;
             background: linear-gradient(135deg, rgba(0, 191, 255, 0.2), rgba(0, 191, 255, 0.05));
-            border-radius: 18px; margin-bottom: 0.75rem;
+            border-radius: 18px;
+            margin-bottom: 0.75rem;
             font-size: 2rem;
             border: 1px solid rgba(0, 191, 255, 0.3);
             box-shadow: 0 0 30px rgba(0, 191, 255, 0.15);
             color: var(--primary);
         }
+
         .logo-title {
-            font-family: 'Orbitron', monospace; font-size: 1.6rem; font-weight: 900;
+            font-family: 'Orbitron', monospace;
+            font-size: 1.6rem;
+            font-weight: 900;
             background: linear-gradient(90deg, var(--primary), var(--secondary));
-            -webkit-background-clip: text; background-clip: text;
-            color: transparent; letter-spacing: 2px;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            letter-spacing: 2px;
         }
+
         .logo-sub {
-            font-size: 0.7rem; color: var(--muted);
-            letter-spacing: 4px; text-transform: uppercase; margin-top: 4px;
+            font-size: 0.7rem;
+            color: var(--muted);
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            margin-top: 4px;
         }
 
         .cyber-tabs {
-            display: flex; gap: 8px;
+            display: flex;
+            gap: 8px;
             background: rgba(255, 255, 255, 0.03);
-            border-radius: 60px; padding: 4px;
+            border-radius: 60px;
+            padding: 4px;
             margin-bottom: 2rem;
             border: 1px solid rgba(255, 255, 255, 0.08);
         }
+
         .cyber-tab {
-            flex: 1; padding: 10px 16px;
-            background: transparent; border: none; border-radius: 60px;
+            flex: 1;
+            padding: 10px 16px;
+            background: transparent;
+            border: none;
+            border-radius: 60px;
             color: var(--muted);
-            font-family: 'Orbitron', monospace; font-weight: 600; font-size: 0.7rem;
-            cursor: pointer; transition: var(--transition);
-            display: flex; align-items: center; justify-content: center; gap: 8px;
+            font-family: 'Orbitron', monospace;
+            font-weight: 600;
+            font-size: 0.7rem;
+            cursor: pointer;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
         }
+
         .cyber-tab i { font-size: 14px; }
+
         .cyber-tab.active {
             background: linear-gradient(135deg, rgba(0, 191, 255, 0.2), rgba(0, 191, 255, 0.05));
             color: var(--primary);
             box-shadow: 0 0 20px rgba(0, 191, 255, 0.2);
         }
+
         .cyber-tab:hover:not(.active) { color: var(--text); }
 
         .form { display: none; flex-direction: column; gap: 1.25rem; }
         .form.active { display: flex; animation: fadeIn 0.3s ease; }
+
         @keyframes fadeIn {
             from { opacity: 0; transform: translateY(10px); }
             to { opacity: 1; transform: translateY(0); }
         }
 
         .field { display: flex; flex-direction: column; gap: 6px; }
+
         .field label {
-            font-size: 0.7rem; font-weight: 600; color: var(--muted);
-            letter-spacing: 1px; text-transform: uppercase;
-            display: flex; align-items: center; gap: 6px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: var(--muted);
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 6px;
         }
+
         .field label i { font-size: 12px; color: var(--primary); }
 
-        .input-wrap { position: relative; display: flex; align-items: center; }
-        .input-icon {
-            position: absolute; left: 14px;
-            font-size: 16px; color: var(--muted);
-            pointer-events: none; transition: color 0.2s; z-index: 1;
+        .input-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
         }
+
+        .input-icon {
+            position: absolute;
+            left: 14px;
+            font-size: 16px;
+            color: var(--muted);
+            pointer-events: none;
+            transition: color 0.2s;
+            z-index: 1;
+        }
+
         .input-wrap:focus-within .input-icon { color: var(--primary); }
 
         .input-wrap input {
@@ -194,179 +296,275 @@
             border-radius: 12px;
             padding: 0.85rem 0.85rem 0.85rem 2.75rem;
             color: var(--text);
-            font-family: 'Inter', sans-serif; font-size: 0.95rem;
-            outline: none; transition: var(--transition);
+            font-family: 'Inter', sans-serif;
+            font-size: 0.95rem;
+            outline: none;
+            transition: var(--transition);
         }
+
         .input-wrap input:focus {
             border-color: var(--primary);
             background: rgba(0, 191, 255, 0.05);
             box-shadow: 0 0 25px rgba(0, 191, 255, 0.15);
         }
+
         .input-wrap input::placeholder { color: rgba(148, 163, 184, 0.4); }
         .input-wrap input.error { border-color: var(--danger); box-shadow: 0 0 20px rgba(255, 77, 109, 0.2); }
 
         .prefix {
-            position: absolute; left: 44px;
-            font-size: 0.85rem; font-weight: 600;
-            color: var(--primary); pointer-events: none; z-index: 1;
+            position: absolute;
+            left: 44px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--primary);
+            pointer-events: none;
+            z-index: 1;
         }
+
         .has-prefix input { padding-left: 5.5rem; }
 
         .toggle-pw {
-            position: absolute; right: 12px;
-            background: none; border: none; color: var(--muted);
-            cursor: pointer; font-size: 18px; padding: 4px;
+            position: absolute;
+            right: 12px;
+            background: none;
+            border: none;
+            color: var(--muted);
+            cursor: pointer;
+            font-size: 18px;
+            padding: 4px;
             transition: color 0.2s;
-            display: flex; align-items: center; justify-content: center; z-index: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1;
         }
+
         .toggle-pw:hover { color: var(--primary); }
 
         .error-msg {
-            font-size: 0.7rem; color: var(--danger);
-            display: none; align-items: center; gap: 4px; margin-top: 2px;
+            font-size: 0.7rem;
+            color: var(--danger);
+            display: none;
+            align-items: center;
+            gap: 4px;
+            margin-top: 2px;
         }
+
         .error-msg.show { display: flex; }
         .error-msg i { font-size: 10px; }
 
         .forgot { text-align: right; margin-top: -4px; }
+
         .forgot a {
-            font-size: 0.7rem; color: var(--primary);
-            text-decoration: none; transition: opacity 0.2s;
-            display: inline-flex; align-items: center; gap: 4px;
+            font-size: 0.7rem;
+            color: var(--primary);
+            text-decoration: none;
+            transition: opacity 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
         }
+
         .forgot a:hover { opacity: 0.7; }
 
         .btn-cyber {
-            width: 100%; padding: 0.9rem;
+            width: 100%;
+            padding: 0.9rem;
             background: linear-gradient(135deg, rgba(0, 191, 255, 0.15), rgba(0, 191, 255, 0.05));
             border: 1px solid rgba(0, 191, 255, 0.3);
             border-radius: 14px;
             color: var(--text);
-            font-family: 'Orbitron', monospace; font-size: 0.8rem; font-weight: 700;
-            letter-spacing: 2px; cursor: pointer;
-            position: relative; overflow: hidden;
+            font-family: 'Orbitron', monospace;
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
             transition: var(--transition);
-            display: flex; align-items: center; justify-content: center; gap: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
         }
+
         .btn-cyber i { font-size: 16px; }
+
         .btn-cyber::before {
-            content: ''; position: absolute; top: 0; left: -100%;
-            width: 100%; height: 100%;
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
             background: linear-gradient(90deg, transparent, rgba(0, 191, 255, 0.15), transparent);
             transition: left 0.6s ease;
         }
+
         .btn-cyber:hover:not(:disabled) {
             border-color: var(--primary);
             box-shadow: 0 0 30px rgba(0, 191, 255, 0.25);
             transform: translateY(-2px);
         }
+
         .btn-cyber:hover:not(:disabled)::before { left: 100%; }
+
         .btn-cyber:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
 
         .btn-cyber .spinner {
-            width: 18px; height: 18px;
+            width: 18px;
+            height: 18px;
             border: 2px solid rgba(255, 255, 255, 0.3);
             border-top-color: var(--primary);
             border-radius: 50%;
             animation: spin 0.7s linear infinite;
             display: none;
         }
+
         .btn-cyber.loading .btn-text { display: none; }
         .btn-cyber.loading .spinner { display: inline-block; }
         .btn-cyber.loading i { display: none; }
+
         @keyframes spin { to { transform: rotate(360deg); } }
 
         .cyber-divider {
-            display: flex; align-items: center; gap: 16px;
-            color: var(--muted); font-size: 0.7rem; margin: 0.25rem 0;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            color: var(--muted);
+            font-size: 0.7rem;
+            margin: 0.25rem 0;
         }
+
         .cyber-divider::before,
         .cyber-divider::after {
-            content: ''; flex: 1; height: 1px;
+            content: '';
+            flex: 1;
+            height: 1px;
             background: linear-gradient(90deg, transparent, rgba(0, 191, 255, 0.3), transparent);
         }
 
         .btn-google {
-            width: 100%; padding: 0.8rem;
+            width: 100%;
+            padding: 0.8rem;
             background: rgba(255, 255, 255, 0.04);
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 12px;
             color: var(--text);
-            font-family: 'Inter', sans-serif; font-size: 0.85rem; font-weight: 500;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 500;
             cursor: pointer;
-            display: flex; align-items: center; justify-content: center; gap: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
             transition: var(--transition);
         }
+
         .btn-google:hover {
             background: rgba(255, 255, 255, 0.08);
             border-color: rgba(0, 191, 255, 0.3);
             transform: translateY(-2px);
         }
+
         .btn-google i { font-size: 1.2rem; color: #EA4335; }
 
         .register-link {
-            text-align: center; font-size: 0.8rem; color: var(--muted); margin-top: 0.5rem;
+            text-align: center;
+            font-size: 0.8rem;
+            color: var(--muted);
+            margin-top: 0.5rem;
         }
+
         .register-link a {
-            color: var(--primary); text-decoration: none; font-weight: 600;
-            display: inline-flex; align-items: center; gap: 4px;
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
             transition: opacity 0.2s;
         }
+
         .register-link a:hover { opacity: 0.7; }
 
         .success-msg {
-            display: none; flex-direction: column; align-items: center;
-            text-align: center; gap: 12px; padding: 1rem 0;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 12px;
+            padding: 1rem 0;
             animation: fadeIn 0.4s ease;
         }
+
         .success-msg.show { display: flex; }
+
         .success-circle {
-            width: 64px; height: 64px; border-radius: 50%;
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
             background: rgba(0, 191, 255, 0.1);
             border: 2px solid var(--success);
-            display: flex; align-items: center; justify-content: center;
-            font-size: 2rem; color: var(--success);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            color: var(--success);
         }
 
-        #forgot-view,
-        #verify-view {
-            display: none; flex-direction: column; gap: 1rem;
+        #forgot-view {
+            display: none;
+            flex-direction: column;
+            gap: 1rem;
             animation: fadeIn 0.3s ease;
         }
-        #forgot-view.active,
-        #verify-view.active { display: flex; }
+
+        #forgot-view.active { display: flex; }
 
         .back-btn {
-            background: none; border: none;
+            background: none;
+            border: none;
             color: var(--primary);
-            font-family: 'Inter', sans-serif; font-size: 0.8rem;
-            cursor: pointer; display: flex; align-items: center; gap: 6px;
-            padding: 0; margin-bottom: 0.5rem; width: fit-content;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.8rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 0;
+            margin-bottom: 0.5rem;
+            width: fit-content;
             transition: opacity 0.2s;
         }
+
         .back-btn:hover { opacity: 0.7; }
 
         .forgot-title {
-            font-family: 'Orbitron', monospace; font-size: 1rem; font-weight: 700;
+            font-family: 'Orbitron', monospace;
+            font-size: 1rem;
+            font-weight: 700;
             color: var(--text);
-            display: flex; align-items: center; gap: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
+
         .forgot-title i { color: var(--primary); }
 
         .forgot-desc {
-            font-size: 0.8rem; color: var(--muted); line-height: 1.6;
+            font-size: 0.8rem;
+            color: var(--muted);
+            line-height: 1.6;
         }
+
         .forgot-desc i { color: var(--primary); margin-right: 4px; }
 
-        #verify-code {
-            letter-spacing: 8px;
-            font-size: 1.2rem;
-            text-align: center;
-            font-family: 'JetBrains Mono', monospace;
-        }
-
         .toast-cyber {
-            position: fixed; bottom: 30px; left: 50%;
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
             transform: translateX(-50%);
             background: rgba(6, 17, 31, 0.95);
             backdrop-filter: blur(12px);
@@ -376,34 +574,48 @@
             color: var(--primary);
             font-size: 0.85rem;
             z-index: 2000;
-            display: none; align-items: center; gap: 10px;
+            display: none;
+            align-items: center;
+            gap: 10px;
             font-family: 'Inter', sans-serif;
             box-shadow: 0 0 30px rgba(0, 191, 255, 0.15);
             max-width: 90%;
         }
+
         .toast-cyber i { font-size: 1rem; }
 
         .loading-overlay {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
             background: rgba(6, 17, 31, 0.95);
             backdrop-filter: blur(8px);
             z-index: 3000;
-            display: none; align-items: center; justify-content: center;
-            flex-direction: column; gap: 20px;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 20px;
         }
+
         .loading-overlay.show { display: flex; }
 
         .loading-spinner-large {
-            width: 50px; height: 50px;
+            width: 50px;
+            height: 50px;
             border: 3px solid rgba(0, 191, 255, 0.2);
             border-top-color: var(--primary);
             border-radius: 50%;
             animation: spin 1s linear infinite;
         }
+
         .loading-text {
             font-family: 'Orbitron', monospace;
             color: var(--primary);
-            letter-spacing: 2px; font-size: 0.85rem;
+            letter-spacing: 2px;
+            font-size: 0.85rem;
         }
 
         @media (max-width: 480px) {
@@ -414,6 +626,7 @@
             .cyber-tab i { font-size: 12px; }
             .toast-cyber { white-space: normal; text-align: center; max-width: 90%; font-size: 0.8rem; padding: 10px 18px; }
         }
+
         @media (max-width: 360px) {
             .login-card { padding: 1.25rem 1rem; }
             .cyber-tabs { flex-direction: column; border-radius: 16px; gap: 4px; }
@@ -422,6 +635,8 @@
     </style>
 </head>
 <body>
+<!-- ============ MAINTENANCE CHECK ============ -->
+<script src="js/maintenance-check.js"></script>
     <div class="bg-layer"></div>
     <div class="grid-overlay"></div>
     <div class="particles" id="particles"></div>
@@ -553,6 +768,12 @@
                     <div class="register-link">
                         Already have an account? <a href="#" onclick="switchTab('login'); return false;"><i class="fas fa-sign-in-alt"></i> Sign in</a>
                     </div>
+
+                    <div class="success-msg" id="reg-success">
+                        <div class="success-circle"><i class="fas fa-check-circle"></i></div>
+                        <div style="font-family:'Orbitron',monospace;font-size:0.9rem;color:var(--success);">Account Created!</div>
+                        <div style="font-size:0.8rem;color:var(--muted);">Welcome to Shora Games!</div>
+                    </div>
                 </div>
             </div>
 
@@ -583,32 +804,6 @@
                     <div style="font-size:0.8rem;color:var(--muted);">Check your inbox for the password reset link.</div>
                 </div>
             </div>
-
-            <!-- EMAIL VERIFICATION VIEW -->
-            <div id="verify-view">
-                <button class="back-btn" onclick="hideVerify()"><i class="fas fa-arrow-left"></i> Back</button>
-                <div class="forgot-title"><i class="fas fa-envelope-open-text"></i> Verify Your Email</div>
-                <div class="forgot-desc"><i class="fas fa-info-circle"></i> We sent a 6-digit code to <b id="verify-email-display"></b>. Enter it below.</div>
-
-                <div class="field">
-                    <label><i class="fas fa-shield-alt"></i> Verification Code</label>
-                    <div class="input-wrap">
-                        <span class="input-icon"><i class="fas fa-key"></i></span>
-                        <input type="text" id="verify-code" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code"/>
-                    </div>
-                    <span class="error-msg" id="verify-code-err"><i class="fas fa-exclamation-circle"></i> Enter the 6-digit code</span>
-                </div>
-
-                <button type="button" class="btn-cyber" id="btn-verify" onclick="handleVerifyCode()">
-                    <i class="fas fa-check-circle"></i>
-                    <span class="btn-text">VERIFY EMAIL</span>
-                    <div class="spinner"></div>
-                </button>
-
-                <div class="register-link">
-                    Didn't get the code? <a href="#" onclick="handleResendCode(event); return false;"><i class="fas fa-redo"></i> Resend</a>
-                </div>
-            </div>
         </div>
     </div>
 
@@ -618,21 +813,12 @@
     </div>
 
     <script type="module">
+        // ============ IMPORTS ============
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js";
-        import {
-            getAuth,
-            createUserWithEmailAndPassword,
-            signInWithEmailAndPassword,
-            signOut,
-            sendPasswordResetEmail,
-            GoogleAuthProvider,
-            signInWithPopup
-        } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
-        import { getDatabase, ref, set, get, child, update } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-database.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
+        import { getDatabase, ref, set, get, child, onValue } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-database.js";
 
-        // ============ CONFIG ============
-        const EMAIL_API = 'https://shora-email-backend.onrender.com';
-
+        // ============ FIREBASE CONFIG ============
         const firebaseConfig = {
             apiKey: "AIzaSyDTcM9aUFhOpJTdQTSZAF_1XMEt6GL48Hs",
             authDomain: "shora-games.firebaseapp.com",
@@ -644,6 +830,25 @@
         const auth = getAuth(app);
         const db = getDatabase(app);
         const googleProvider = new GoogleAuthProvider();
+
+        // ============ CHECK MAINTENANCE MODE ============
+        function checkMaintenanceMode() {
+            const maintenanceRef = ref(db, 'maintenance');
+            onValue(maintenanceRef, (snapshot) => {
+                try {
+                    const data = snapshot.val();
+                    console.log('🔧 Maintenance check:', data);
+                    if (data && data.enabled === true) {
+                        console.log('🛠️ Maintenance mode is ON - Redirecting to maintenance page');
+                        window.location.href = 'maintenance.html';
+                    } else {
+                        console.log('✅ Maintenance mode is OFF - Site available');
+                    }
+                } catch (error) {
+                    console.error('❌ Error checking maintenance:', error);
+                }
+            });
+        }
 
         // ============ PARTICLES ============
         (function() {
@@ -664,7 +869,7 @@
             }
         })();
 
-        // ============ UI HELPERS ============
+        // ============ TOAST & LOADING ============
         function showToast(msg, isError = false) {
             const toast = document.getElementById('toast');
             const icon = toast.querySelector('i');
@@ -679,7 +884,9 @@
         }
 
         function showLoading(show) {
-            document.getElementById('loadingOverlay').classList.toggle('show', show);
+            const overlay = document.getElementById('loadingOverlay');
+            if (show) overlay.classList.add('show');
+            else overlay.classList.remove('show');
         }
 
         function clearErrors() {
@@ -704,10 +911,6 @@
             const btn = document.getElementById(btnId);
             btn.disabled = loading;
             btn.classList.toggle('loading', loading);
-        }
-
-        function generateCode() {
-            return String(Math.floor(100000 + Math.random() * 900000));
         }
 
         // ============ TOGGLE PASSWORD ============
@@ -744,22 +947,6 @@
             clearErrors();
         };
 
-        // ============ VERIFY VIEW ============
-        window.showVerify = function(email) {
-            document.getElementById('main-view').style.display = 'none';
-            document.getElementById('forgot-view').classList.remove('active');
-            document.getElementById('verify-view').classList.add('active');
-            document.getElementById('verify-email-display').textContent = email;
-            document.getElementById('verify-code').value = '';
-            clearErrors();
-        };
-
-        window.hideVerify = function() {
-            document.getElementById('verify-view').classList.remove('active');
-            document.getElementById('main-view').style.display = '';
-            clearErrors();
-        };
-
         // ============ REGISTER ============
         window.handleRegister = async function() {
             clearErrors();
@@ -772,153 +959,75 @@
             const confirm = document.getElementById('reg-confirm').value;
 
             let valid = true;
-            if (!validatePhone(phone)) { showError('reg-phone', 'reg-phone-err'); valid = false; }
-            if (!validateEmail(email)) { showError('reg-email', 'reg-email-err'); valid = false; }
-            if (!username) { showError('reg-username', 'reg-username-err'); valid = false; }
-            if (pass.length < 6) { showError('reg-pass', 'reg-pass-err'); valid = false; }
-            if (pass !== confirm) { showError('reg-confirm', 'reg-confirm-err'); valid = false; }
+            if (!validatePhone(phone)) { showError('reg-phone', 'reg-phone-err');
+                valid = false; }
+            if (!validateEmail(email)) { showError('reg-email', 'reg-email-err');
+                valid = false; }
+            if (!username) { showError('reg-username', 'reg-username-err');
+                valid = false; }
+            if (pass.length < 6) { showError('reg-pass', 'reg-pass-err');
+                valid = false; }
+            if (pass !== confirm) { showError('reg-confirm', 'reg-confirm-err');
+                valid = false; }
             if (!valid) return;
 
             setLoading('btn-register', true);
             showLoading(true);
 
             try {
-                // 1. Create Firebase Auth user
                 const userCred = await createUserWithEmailAndPassword(auth, email, pass);
                 const user = userCred.user;
 
-                // 2. Save profile as UNVERIFIED
                 const userData = {
                     username: username,
                     email: email,
                     phone: fullPhone,
-                    verified: false,
+                    verified: true,
                     balance: 0,
                     totalWinnings: 0,
                     gamesPlayed: 0,
                     createdAt: new Date().toISOString(),
-                    status: 'pending'
+                    status: 'active'
                 };
+
                 await set(ref(db, `users/${user.uid}`), userData);
                 await set(ref(db, `shora-games/users/${user.uid}`), userData);
 
-                // 3. Generate code client-side, save locally with expiry
-                const code = generateCode();
-                localStorage.setItem('shora_pending_verify', JSON.stringify({
-                    uid: user.uid,
-                    email,
-                    username,
-                    phone: fullPhone,
-                    code,
-                    expiresAt: Date.now() + 15 * 60 * 1000
-                }));
-
-                // 4. Send email via Resend backend
-                const resp = await fetch(`${EMAIL_API}/api/send-verification`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, username, code })
-                });
-                const data = await resp.json();
-                if (!resp.ok) throw new Error(data.error || 'Failed to send verification email');
-
-                // 5. Show verify view (do NOT redirect)
-                setLoading('btn-register', false);
-                showLoading(false);
-                showVerify(email);
-                showToast('✓ Code sent! Check your email.', false);
-
-            } catch (err) {
-                let msg = err.message;
-                if (err.code === 'auth/email-already-in-use') msg = 'Email already registered. Please login instead.';
-                else if (err.code === 'auth/invalid-email') msg = 'Please enter a valid email address.';
-                else if (err.code === 'auth/weak-password') msg = 'Password should be at least 6 characters.';
-                showToast(msg, true);
-                setLoading('btn-register', false);
-                showLoading(false);
-            }
-        };
-
-        // ============ VERIFY CODE ============
-        window.handleVerifyCode = async function() {
-            clearErrors();
-            const input = document.getElementById('verify-code').value.trim();
-            if (!/^\d{6}$/.test(input)) {
-                showError('verify-code', 'verify-code-err');
-                return;
-            }
-
-            const saved = JSON.parse(localStorage.getItem('shora_pending_verify') || 'null');
-            if (!saved) {
-                showToast('Session expired. Please register again.', true);
-                return;
-            }
-            if (Date.now() > saved.expiresAt) {
-                localStorage.removeItem('shora_pending_verify');
-                showToast('Code expired. Please register again.', true);
-                return;
-            }
-            if (input !== saved.code) {
-                showToast('Invalid code', true);
-                return;
-            }
-
-            setLoading('btn-verify', true);
-            showLoading(true);
-
-            try {
-                // Mark verified in Firebase (both paths)
-                await update(ref(db, `users/${saved.uid}`), {
-                    verified: true,
-                    status: 'active'
-                });
-                await update(ref(db, `shora-games/users/${saved.uid}`), {
-                    verified: true,
-                    status: 'active'
-                });
-
                 localStorage.setItem('shora_user', JSON.stringify({
-                    uid: saved.uid,
-                    username: saved.username,
-                    email: saved.email,
-                    phone: saved.phone,
+                    uid: user.uid,
+                    username: username,
+                    email: email,
+                    phone: fullPhone,
                     balance: 0
                 }));
-                localStorage.removeItem('shora_pending_verify');
 
-                showToast('✅ Email verified! Redirecting...', false);
-                setTimeout(() => window.location.href = 'dashboard.html', 1200);
-            } catch (err) {
-                showToast('Failed to save verification: ' + err.message, true);
-                setLoading('btn-verify', false);
+                showToast('✅ Account created successfully!', false);
+
+                document.getElementById('reg-phone').value = '';
+                document.getElementById('reg-email').value = '';
+                document.getElementById('reg-username').value = '';
+                document.getElementById('reg-pass').value = '';
+                document.getElementById('reg-confirm').value = '';
+
+                setLoading('btn-register', false);
                 showLoading(false);
-            }
-        };
 
-        // ============ RESEND CODE ============
-        window.handleResendCode = async function(e) {
-            e.preventDefault();
-            const saved = JSON.parse(localStorage.getItem('shora_pending_verify') || 'null');
-            if (!saved) {
-                showToast('Session expired. Please register again.', true);
-                return;
-            }
-            const code = generateCode();
-            saved.code = code;
-            saved.expiresAt = Date.now() + 15 * 60 * 1000;
-            localStorage.setItem('shora_pending_verify', JSON.stringify(saved));
+                setTimeout(() => {
+                    window.location.href = 'dashboard.html';
+                }, 1500);
 
-            try {
-                const resp = await fetch(`${EMAIL_API}/api/send-verification`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: saved.email, username: saved.username, code })
-                });
-                const data = await resp.json();
-                if (!resp.ok) throw new Error(data.error || 'Failed to resend');
-                showToast('✓ New code sent!', false);
             } catch (err) {
-                showToast(err.message, true);
+                let errorMsg = err.message;
+                if (err.code === 'auth/email-already-in-use') {
+                    errorMsg = 'Email already registered. Please login instead.';
+                } else if (err.code === 'auth/invalid-email') {
+                    errorMsg = 'Please enter a valid email address.';
+                } else if (err.code === 'auth/weak-password') {
+                    errorMsg = 'Password should be at least 6 characters.';
+                }
+                showToast(errorMsg, true);
+                setLoading('btn-register', false);
+                showLoading(false);
             }
         };
 
@@ -931,21 +1040,25 @@
             const pass = document.getElementById('login-pass').value;
 
             let valid = true;
-            if (!validatePhone(phone)) { showError('login-phone', 'login-phone-err'); valid = false; }
-            if (!pass) { showError('login-pass', 'login-pass-err'); valid = false; }
+            if (!validatePhone(phone)) { showError('login-phone', 'login-phone-err');
+                valid = false; }
+            if (!pass) { showError('login-pass', 'login-pass-err');
+                valid = false; }
             if (!valid) return;
 
             setLoading('btn-login', true);
             showLoading(true);
 
             try {
-                // Find email by phone
                 const usersRef = ref(db, 'users');
                 const snapshot = await get(usersRef);
                 let userEmail = null;
+                let userId = null;
+
                 snapshot.forEach(child => {
                     if (child.val().phone === fullPhone) {
                         userEmail = child.val().email;
+                        userId = child.key;
                     }
                 });
 
@@ -953,58 +1066,11 @@
                     throw new Error('Phone number not registered. Please create an account first.');
                 }
 
-                // Sign in
-                const cred = await signInWithEmailAndPassword(auth, userEmail, pass);
-                const user = cred.user;
+                await signInWithEmailAndPassword(auth, userEmail, pass);
 
-                // Check verified
-                const userSnap = await get(ref(db, `users/${user.uid}`));
-                const userData = userSnap.val();
-
-                if (!userData || userData.verified === false) {
-                    await signOut(auth);
-
-                    // Send a new code so they can verify
-                    const code = generateCode();
-                    localStorage.setItem('shora_pending_verify', JSON.stringify({
-                        uid: user.uid,
-                        email: userEmail,
-                        username: userData?.username || '',
-                        phone: fullPhone,
-                        code,
-                        expiresAt: Date.now() + 15 * 60 * 1000
-                    }));
-
-                    try {
-                        await fetch(`${EMAIL_API}/api/send-verification`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                email: userEmail,
-                                username: userData?.username || 'Player',
-                                code
-                            })
-                        });
-                    } catch (_) {}
-
-                    setLoading('btn-login', false);
-                    showLoading(false);
-                    showVerify(userEmail);
-                    showToast('Please verify your email first. Code sent.', true);
-                    return;
-                }
-
-                // Verified — let them in
-                localStorage.setItem('shora_user', JSON.stringify({
-                    uid: user.uid,
-                    username: userData.username || '',
-                    email: userEmail,
-                    phone: fullPhone,
-                    balance: userData.balance || 0
-                }));
-
+                localStorage.setItem('shora_user', JSON.stringify({ phone: fullPhone, email: userEmail }));
                 showToast('✓ Login successful! Redirecting...');
-                setTimeout(() => window.location.href = 'dashboard.html', 1200);
+                setTimeout(() => window.location.href = 'dashboard.html', 1500);
 
             } catch (err) {
                 showToast(err.message, true);
@@ -1026,7 +1092,6 @@
                 const snapshot = await get(child(ref(db), `users/${user.uid}`));
 
                 if (!snapshot.exists()) {
-                    // Google users are auto-verified
                     const userData = {
                         username: user.displayName || user.email.split('@')[0],
                         email: user.email,
@@ -1049,7 +1114,7 @@
                 }));
 
                 showToast('✓ Google Sign-In successful! Redirecting...');
-                setTimeout(() => window.location.href = 'dashboard.html', 1200);
+                setTimeout(() => window.location.href = 'dashboard.html', 1500);
 
             } catch (err) {
                 if (err.code === 'auth/popup-blocked') {
@@ -1078,29 +1143,30 @@
             showLoading(true);
 
             try {
-                // Use Firebase's built-in reset (it sends via Firebase, not Resend).
                 await sendPasswordResetEmail(auth, email);
-                btn.style.display = 'none';
+                document.getElementById('btn-forgot').style.display = 'none';
                 document.getElementById('forgot-email').closest('.field').style.display = 'none';
                 document.getElementById('forgot-success').classList.add('show');
                 showToast('✓ Password reset link sent! Check your email.', false);
 
             } catch (err) {
-                let msg = err.message;
-                if (err.code === 'auth/user-not-found') msg = 'No account found with this email.';
-                showToast(msg, true);
+                let errorMsg = err.message;
+                if (err.code === 'auth/user-not-found') {
+                    errorMsg = 'No account found with this email.';
+                }
+                showToast(errorMsg, true);
                 btn.disabled = false;
                 btn.classList.remove('loading');
+                showLoading(false);
             } finally {
                 showLoading(false);
             }
         };
 
-        // ============ SHOW / HIDE FORGOT ============
+        // ============ SHOW/HIDE FORGOT ============
         window.showForgot = function(e) {
             e.preventDefault();
             document.getElementById('main-view').style.display = 'none';
-            document.getElementById('verify-view').classList.remove('active');
             document.getElementById('forgot-view').classList.add('active');
         };
 
@@ -1109,15 +1175,28 @@
             document.getElementById('forgot-view').classList.remove('active');
             document.getElementById('forgot-success').classList.remove('show');
             document.getElementById('forgot-email').value = '';
-            const f = document.getElementById('forgot-email')?.closest('.field');
-            if (f) f.style.display = '';
-            const b = document.getElementById('btn-forgot');
-            if (b) { b.style.display = ''; b.disabled = false; b.classList.remove('loading'); }
+            const forgotField = document.getElementById('forgot-email')?.closest('.field');
+            if (forgotField) forgotField.style.display = '';
+            const forgotBtn = document.getElementById('btn-forgot');
+            if (forgotBtn) forgotBtn.style.display = '';
             clearErrors();
         };
 
+        // ============ AUTH STATE ============
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                console.log('✅ User logged in:', user.email);
+            }
+        });
+
+        // ============ START MAINTENANCE CHECK ============
+        checkMaintenanceMode();
+
         console.log('%c🎮 SHORA GAMES LOGIN', 'color: #00BFFF; font-size: 18px; font-weight: bold;');
-        console.log('%c📧 Email API: ' + EMAIL_API, 'color: #6C63FF;');
+        console.log('%c🔐 Firebase Auth Active', 'color: #6C63FF; font-size: 13px;');
+        console.log('%c🛠️ Maintenance mode check enabled', 'color: #FFC857;');
+        console.log('%c👤 New users saved to BOTH Firebase paths for admin compatibility', 'color: #00E676;');
     </script>
+
 </body>
 </html>
