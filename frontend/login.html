@@ -815,7 +815,7 @@
     <script type="module">
         // ============ IMPORTS ============
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js";
-        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
         import { getDatabase, ref, set, get, child, onValue } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-database.js";
 
         // ============ FIREBASE CONFIG ============
@@ -982,7 +982,8 @@
                     username: username,
                     email: email,
                     phone: fullPhone,
-                    verified: true,
+                    verified: false,
+                    emailVerified: false,
                     balance: 0,
                     totalWinnings: 0,
                     gamesPlayed: 0,
@@ -993,15 +994,33 @@
                 await set(ref(db, `users/${user.uid}`), userData);
                 await set(ref(db, `shora-games/users/${user.uid}`), userData);
 
+                // Ask the separate email service to send a Firebase-generated verification link.
+                // The service identifies the account from this Firebase ID token; email is not trusted from the browser.
+                const idToken = await user.getIdToken();
+                const emailResponse = await fetch('https://shora-email-backend.onrender.com/api/send-verification', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${idToken}`
+                    },
+                    body: JSON.stringify({ username })
+                });
+                const emailResult = await emailResponse.json();
+                if (!emailResponse.ok || !emailResult.success) {
+                    throw new Error(emailResult.error || 'Your account was created, but the verification email could not be sent. Please try again.');
+                }
+
                 localStorage.setItem('shora_user', JSON.stringify({
                     uid: user.uid,
                     username: username,
                     email: email,
                     phone: fullPhone,
-                    balance: 0
+                    balance: 0,
+                    verified: false
                 }));
 
-                showToast('✅ Account created successfully!', false);
+                await signOut(auth);
+                showToast('✅ Account created. Check your email and verify it before logging in.', false);
 
                 document.getElementById('reg-phone').value = '';
                 document.getElementById('reg-email').value = '';
@@ -1011,10 +1030,6 @@
 
                 setLoading('btn-register', false);
                 showLoading(false);
-
-                setTimeout(() => {
-                    window.location.href = 'dashboard.html';
-                }, 1500);
 
             } catch (err) {
                 let errorMsg = err.message;
@@ -1066,9 +1081,44 @@
                     throw new Error('Phone number not registered. Please create an account first.');
                 }
 
-                await signInWithEmailAndPassword(auth, userEmail, pass);
+                const credential = await signInWithEmailAndPassword(auth, userEmail, pass);
+                await credential.user.reload();
 
-                localStorage.setItem('shora_user', JSON.stringify({ phone: fullPhone, email: userEmail }));
+                if (!credential.user.emailVerified) {
+                    // Retry delivery for users whose first verification email failed or was missed.
+                    try {
+                        const idToken = await credential.user.getIdToken();
+                        const emailResponse = await fetch('https://shora-email-backend.onrender.com/api/send-verification', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${idToken}`
+                            },
+                            body: JSON.stringify({})
+                        });
+                        const emailResult = await emailResponse.json();
+                        if (emailResponse.ok && emailResult.success) {
+                            showToast('Your email is not verified. We have sent another verification link.', true);
+                        } else if (emailResponse.status === 429) {
+                            showToast('Your email is not verified. Please check your inbox; wait before requesting another link.', true);
+                        } else {
+                            showToast(emailResult.error || 'Your email is not verified. Please check your inbox or try again later.', true);
+                        }
+                    } catch (sendError) {
+                        showToast('Your email is not verified. Please check your inbox or try again later.', true);
+                    }
+                    await signOut(auth);
+                    setLoading('btn-login', false);
+                    showLoading(false);
+                    return;
+                }
+
+                localStorage.setItem('shora_user', JSON.stringify({
+                    uid: credential.user.uid,
+                    phone: fullPhone,
+                    email: userEmail,
+                    verified: true
+                }));
                 showToast('✓ Login successful! Redirecting...');
                 setTimeout(() => window.location.href = 'dashboard.html', 1500);
 
@@ -1089,6 +1139,11 @@
                 const result = await signInWithPopup(auth, googleProvider);
                 const user = result.user;
 
+                if (!user.emailVerified) {
+                    await signOut(auth);
+                    throw new Error('Your Google account email is not verified. Please verify it with Google and try again.');
+                }
+
                 const snapshot = await get(child(ref(db), `users/${user.uid}`));
 
                 if (!snapshot.exists()) {
@@ -1096,7 +1151,8 @@
                         username: user.displayName || user.email.split('@')[0],
                         email: user.email,
                         phone: user.phoneNumber || 'Not provided',
-                        verified: true,
+                        verified: user.emailVerified === true,
+                        emailVerified: user.emailVerified === true,
                         balance: 0,
                         totalWinnings: 0,
                         gamesPlayed: 0,
