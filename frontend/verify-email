@@ -136,6 +136,12 @@
   .btn-action.secondary { margin-top: 0.75rem; background: transparent; border-color: var(--border-glow); color: var(--text-muted); }
   .btn-action.hidden { display: none; }
   .footnote { margin-top: 1.5rem; color: var(--text-muted); font-size: 0.72rem; line-height: 1.6; text-align: center; }
+  .reset-form { display: none; margin-top: 1.25rem; text-align: left; }
+  .reset-form.show { display: block; }
+  .reset-form label { display: block; color: var(--text-muted); font-size: .8rem; margin: 12px 0 6px; }
+  .reset-form input { width: 100%; padding: 13px 14px; color: var(--text-primary); background: rgba(16,42,67,.8); border: 1px solid var(--border-glow); border-radius: 10px; outline: none; font: inherit; }
+  .reset-form input:focus { border-color: var(--glow-primary); box-shadow: 0 0 0 3px rgba(0,191,255,.12); }
+  .reset-form button { border: 0; }
   .loader {
     width: 24px; height: 24px; border: 2px solid rgba(255,255,255,.2);
     border-top-color: var(--glow-primary); border-radius: 50%; animation: spin .8s linear infinite;
@@ -175,6 +181,15 @@
       <p id="errorText">We could not verify this link.</p>
     </div>
 
+    <form class="reset-form" id="resetForm">
+      <p class="description" id="resetEmailLabel">Choose a new password for your ShoraGames account.</p>
+      <label for="newPassword">New password</label>
+      <input id="newPassword" type="password" minlength="6" autocomplete="new-password" required placeholder="At least 6 characters">
+      <label for="confirmPassword">Confirm new password</label>
+      <input id="confirmPassword" type="password" minlength="6" autocomplete="new-password" required placeholder="Re-enter your password">
+      <button class="btn-action" type="submit"><i class="fas fa-lock"></i> UPDATE PASSWORD</button>
+    </form>
+
     <a class="btn-action hidden" id="loginButton" href="/login.html">
       <i class="fas fa-sign-in-alt"></i> CONTINUE TO LOGIN
     </a>
@@ -187,7 +202,7 @@
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js";
-  import { getAuth, applyActionCode, checkActionCode, reload } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
+  import { getAuth, applyActionCode, checkActionCode, reload, verifyPasswordResetCode, confirmPasswordReset } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
 
   // Public Firebase web configuration only. Never put the Resend API key here.
   const firebaseConfig = {
@@ -220,6 +235,9 @@
   const errorText = document.getElementById("errorText");
   const loginButton = document.getElementById("loginButton");
   const homeButton = document.getElementById("homeButton");
+  const resetForm = document.getElementById("resetForm");
+  const resetEmailLabel = document.getElementById("resetEmailLabel");
+  let activeResetCode = null;
 
   function showSuccess(message) {
     statusIcon.className = "status-icon success";
@@ -231,6 +249,7 @@
     errorBox.classList.remove("show");
     loginButton.classList.remove("hidden");
     homeButton.classList.remove("hidden");
+    resetForm.classList.remove("show");
   }
 
   function showError(message) {
@@ -242,6 +261,7 @@
     errorBox.classList.add("show");
     successBox.classList.remove("show");
     homeButton.classList.remove("hidden");
+    resetForm.classList.remove("show");
   }
 
   function friendlyError(error) {
@@ -261,39 +281,88 @@
     }
   }
 
-  async function handleEmailVerification() {
+  async function handleEmailAction() {
     const params = new URLSearchParams(window.location.search);
     const mode = params.get("mode");
     const oobCode = params.get("oobCode");
 
-    if (mode !== "verifyEmail" || !oobCode) {
-      showError("This is not a valid email-verification link. Please open the complete link from your ShoraGames email.");
+    if (!oobCode || !["verifyEmail", "resetPassword"].includes(mode)) {
+      showError("This is not a supported ShoraGames email-action link. Please open the complete link from your email.");
       return;
     }
 
     try {
-      // Check the one-time Firebase action code before applying it.
-      await checkActionCode(auth, oobCode);
-      await applyActionCode(auth, oobCode);
+      if (mode === "verifyEmail") {
+        await checkActionCode(auth, oobCode);
+        await applyActionCode(auth, oobCode);
 
-      // Refresh the currently signed-in user's auth state, if this browser has one.
-      if (auth.currentUser) {
-        try { await reload(auth.currentUser); } catch (refreshError) {
-          console.warn("Could not refresh the current browser session:", refreshError);
+        if (auth.currentUser) {
+          try { await reload(auth.currentUser); } catch (refreshError) {
+            console.warn("Could not refresh the current browser session:", refreshError);
+          }
         }
+
+        showSuccess("Your email address is now verified. You can safely return to ShoraGames and sign in.");
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return;
       }
 
-      showSuccess("Your email address is now verified. You can safely return to ShoraGames and sign in.");
-      // Remove the one-time verification code from the address bar after success.
-      window.history.replaceState({}, document.title, window.location.pathname);
+      // For password-reset links, validate the one-time code first and then show the password form.
+      const resetEmail = await verifyPasswordResetCode(auth, oobCode);
+      activeResetCode = oobCode;
+      statusIcon.className = "status-icon";
+      statusIcon.innerHTML = '<i class="fas fa-lock"></i>';
+      heading.textContent = "Reset Your Password";
+      description.textContent = "Choose a new password for your ShoraGames account.";
+      resetEmailLabel.textContent = `Password reset for ${resetEmail}`;
+      resetForm.classList.add("show");
+      errorBox.classList.remove("show");
+      loginButton.classList.add("hidden");
+      homeButton.classList.remove("hidden");
     } catch (error) {
-      console.error("ShoraGames email verification error:", error);
+      console.error("ShoraGames email action error:", error);
       showError(friendlyError(error));
     }
   }
 
-  handleEmailVerification();
-  console.log("%cSHORA GAMES — EMAIL VERIFICATION", "color:#00BFFF;font-size:14px;font-weight:bold;");
+  resetForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const password = document.getElementById("newPassword").value;
+    const confirm = document.getElementById("confirmPassword").value;
+
+    if (password.length < 6) {
+      showError("Your new password must contain at least 6 characters.");
+      resetForm.classList.add("show");
+      return;
+    }
+    if (password !== confirm) {
+      showError("The passwords do not match. Please try again.");
+      resetForm.classList.add("show");
+      return;
+    }
+
+    try {
+      await confirmPasswordReset(auth, activeResetCode, password);
+      resetForm.classList.remove("show");
+      statusIcon.className = "status-icon success";
+      statusIcon.innerHTML = '<i class="fas fa-check"></i>';
+      heading.textContent = "Password Updated!";
+      description.textContent = "Your ShoraGames password has been changed successfully.";
+      successText.textContent = "You can now sign in using your new password.";
+      successBox.classList.add("show");
+      errorBox.classList.remove("show");
+      loginButton.classList.remove("hidden");
+      homeButton.classList.remove("hidden");
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch (error) {
+      console.error("ShoraGames password reset error:", error);
+      showError(friendlyError(error));
+      resetForm.classList.add("show");
+    }
+  });
+
+  handleEmailAction();
+  console.log("%cSHORA GAMES — EMAIL ACTION HANDLER", "color:#00BFFF;font-size:14px;font-weight:bold;");
 </script>
 </body>
 </html>
