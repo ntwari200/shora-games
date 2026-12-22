@@ -698,382 +698,454 @@
 
     <!-- ===== JAVASCRIPT ===== -->
     <script type="module">
-        // ========================================
-        // IMPORTS
-        // ========================================
+        
+import { initializeApp } from "firebase/app";
+import {
+    getAuth,
+    onAuthStateChanged,
+    signOut
+} from "firebase/auth";
 
-        import { initializeApp } from "firebase/app";
-        import { getDatabase, ref, onValue, get, child, update } from "firebase/database";
-        import { getAuth, onAuthStateChanged } from "firebase/auth";
+// ========================================
+// FIREBASE CONFIGURATION
+// ========================================
 
-        // ========================================
-        // FIREBASE CONFIG
-        // ========================================
+const firebaseConfig = {
+    apiKey: "AIzaSyDTc9M9aUFhOpJTdQTSZAF_1XMEt6GL48Hs",
+    authDomain: "shora-games.firebaseapp.com",
+    projectId: "shora-games",
+    databaseURL: "https://shora-games-default-rtdb.firebaseio.com/"
+};
 
-        const firebaseConfig = {
-            apiKey: "AIzaSyDTcM9aUFhOpJTdQTSZAF_1XMEt6GL48Hs",
-            authDomain: "shora-games.firebaseapp.com",
-            projectId: "shora-games",
-            databaseURL: "https://shora-games-default-rtdb.firebaseio.com/"
-        };
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
 
-        const app = initializeApp(firebaseConfig);
-        const db = getDatabase(app);
-        const auth = getAuth(app);
+// ========================================
+// BACKEND CONFIGURATION
+// ========================================
 
-        // ========================================
-        // STATE
-        // ========================================
+const API_BASE_URL = "https://shora-games.onrender.com";
 
-        let currentUser = null;
-        let userData = {
-            username: 'Player',
-            email: 'loading...',
-            phone: 'loading...',
-            joined: 'loading...',
-            balance: 0,
-            status: 'active'
-        };
+let userData = null;
+let currentUser = null;
+let currentModalType = "deposit";
 
-        let modalType = 'deposit';
-        let isMaintenanceActive = false;
+// ========================================
+// DOM ELEMENTS
+// ========================================
 
-        // ========================================
-        // ADVERTISEMENT IMAGE URL (GITHUB)
-        // ========================================
+const elements = {
+    navUsername: document.getElementById("navUsername"),
+    balanceDisplay: document.getElementById("balanceDisplay"),
+    welcomeName: document.getElementById("welcomeName"),
+    profileName: document.getElementById("profileName"),
+    profileEmail: document.getElementById("profileEmail"),
+    profilePhone: document.getElementById("profilePhone"),
+    profileJoined: document.getElementById("profileJoined"),
+    avatarInitial: document.getElementById("avatarInitial"),
+    statusBadge: document.getElementById("statusBadge"),
+    statBalance: document.getElementById("statBalance"),
+    adImage: document.getElementById("adImage"),
+    modalOverlay: document.getElementById("modalOverlay"),
+    modalTitle: document.getElementById("modalTitle"),
+    modalSub: document.getElementById("modalSub"),
+    modalSubmitBtn: document.getElementById("modalSubmitBtn"),
+    modalPhoneGroup: document.getElementById("modalPhoneGroup"),
+    modalAmount: document.getElementById("modalAmount"),
+    modalMethod: document.getElementById("modalMethod"),
+    modalPhone: document.getElementById("modalPhone"),
+    toast: document.getElementById("toast"),
+    toastMessage: document.getElementById("toastMessage"),
+    logoutBtn: document.getElementById("logoutBtn"),
+    currentDate: document.getElementById("currentDate")
+};
 
-        const ADVERTISEMENT_IMAGE_URL = 'https://raw.githubusercontent.com/ntwari200/shora-games/main/frontend/assets/icons/ChatGPT%20Image%20Aug%2010%2C%202026%2C%2001_32_13%20PM.png';
+// ========================================
+// BACKEND REQUEST FUNCTION
+// ========================================
 
-        // ========================================
-        // MAINTENANCE MODE CHECK
-        // ========================================
+async function apiRequest(endpoint, options = {}, token = null) {
+    const headers = {
+        "Content-Type": "application/json",
+        ...(options.headers || {})
+    };
 
-        function checkMaintenanceMode() {
-            const maintenanceRef = ref(db, 'maintenance');
-            onValue(maintenanceRef, (snapshot) => {
-                try {
-                    const data = snapshot.val();
-                    if (data && data.enabled === true) {
-                        isMaintenanceActive = true;
-                        localStorage.setItem('shora_redirect_after_maintenance', window.location.pathname);
-                        window.location.href = '/maintenance.html';
-                    } else {
-                        isMaintenanceActive = false;
-                    }
-                } catch (error) {
-                    console.error('Error checking maintenance:', error);
-                }
-            });
+    if (token) {
+        headers.Authorization = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+        ...options,
+        headers
+    });
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        throw new Error(
+            result.error ||
+            result.message ||
+            `Server error: ${response.status}`
+        );
+    }
+
+    return result;
+}
+
+// ========================================
+// MAINTENANCE MODE
+// ========================================
+
+async function checkMaintenanceMode() {
+    try {
+        const result = await apiRequest("/api/maintenance");
+
+        if (result.enabled === true) {
+            showToast("ShoraGames is currently under maintenance.");
+            return false;
         }
 
-        // ========================================
-        // AUTH STATE
-        // ========================================
+        return true;
 
-        onAuthStateChanged(auth, async (user) => {
-            if (user) {
-                currentUser = user;
-                await loadUserData(user.uid);
-                updateUI();
-                startBalanceAnimation();
-                checkMaintenanceMode();
-                loadAdvertisementImage(); // ✅ Load ad image
-            } else {
-                window.location.href = 'login.html';
-            }
+    } catch (error) {
+        console.error("Maintenance check failed:", error);
+        showToast("Unable to verify server status. Please try again.");
+        return false;
+    }
+}
+
+// ========================================
+// LOAD USER PROFILE FROM BACKEND
+// ========================================
+
+async function loadUserData(user) {
+    try {
+        const token = await user.getIdToken();
+
+        const result = await apiRequest(
+            "/api/users/me/ensure",
+            {
+                method: "POST"
+            },
+            token
+        );
+
+        if (!result.success || !result.profile) {
+            throw new Error("The server did not return a valid user profile.");
+        }
+
+        userData = result.profile;
+        currentUser = user;
+
+        updateUI();
+
+        return true;
+
+    } catch (error) {
+        console.error("User profile loading failed:", error);
+        showToast(error.message || "Could not load your account.");
+        return false;
+    }
+}
+
+// ========================================
+// UPDATE DASHBOARD UI
+// ========================================
+
+function updateUI() {
+    if (!userData) return;
+
+    const username = userData.username || "Player";
+    const email = userData.email || "Not provided";
+    const phone = userData.phone || "Not provided";
+    const balance = Number(userData.balance || 0);
+
+    if (elements.navUsername) {
+        elements.navUsername.textContent = username;
+    }
+
+    if (elements.welcomeName) {
+        elements.welcomeName.textContent = username;
+    }
+
+    if (elements.profileName) {
+        elements.profileName.textContent = username;
+    }
+
+    if (elements.profileEmail) {
+        elements.profileEmail.textContent = email;
+    }
+
+    if (elements.profilePhone) {
+        elements.profilePhone.textContent = phone;
+    }
+
+    if (elements.avatarInitial) {
+        elements.avatarInitial.textContent =
+            username.charAt(0).toUpperCase();
+    }
+
+    if (elements.statusBadge) {
+        elements.statusBadge.textContent =
+            userData.status || "Active";
+    }
+
+    if (elements.profileJoined) {
+        if (userData.createdAt) {
+            const date = new Date(userData.createdAt);
+
+            elements.profileJoined.textContent =
+                isNaN(date.getTime())
+                    ? "Recently"
+                    : date.toLocaleDateString();
+        } else {
+            elements.profileJoined.textContent = "Recently";
+        }
+    }
+
+    if (elements.statBalance) {
+        elements.statBalance.textContent =
+            `${balance.toLocaleString()} RWF`;
+    }
+
+    startBalanceAnimation(balance);
+}
+
+// ========================================
+// BALANCE ANIMATION
+// ========================================
+
+function startBalanceAnimation(targetBalance) {
+    if (!elements.balanceDisplay) return;
+
+    const target = Number(targetBalance) || 0;
+    const duration = 900;
+    const startTime = performance.now();
+
+    function animate(now) {
+        const progress = Math.min((now - startTime) / duration, 1);
+        const current = Math.floor(target * progress);
+
+        elements.balanceDisplay.textContent =
+            `${current.toLocaleString()} RWF`;
+
+        if (progress < 1) {
+            requestAnimationFrame(animate);
+        }
+    }
+
+    requestAnimationFrame(animate);
+}
+
+// ========================================
+// ADVERTISEMENT IMAGE
+// ========================================
+
+function loadAdvertisementImage() {
+    if (!elements.adImage) return;
+
+    elements.adImage.src =
+        "https://raw.githubusercontent.com/ntwari200/shora-games/main/frontend/assets/icons/ChatGPT%20Image%20Aug%2010%2C%202026%2C%2001_32_13%20PM.png";
+
+    elements.adImage.onerror = function () {
+        console.warn("Advertisement image could not be loaded.");
+    };
+}
+
+// ========================================
+// MODAL FUNCTIONS
+// ========================================
+
+function openModal(type) {
+    currentModalType = type;
+
+    if (!elements.modalOverlay) return;
+
+    if (elements.modalTitle) {
+        elements.modalTitle.textContent =
+            type === "deposit" ? "Deposit Funds" : "Withdraw Funds";
+    }
+
+    if (elements.modalSub) {
+        elements.modalSub.textContent =
+            type === "deposit"
+                ? "Enter your deposit details."
+                : "Enter your withdrawal details.";
+    }
+
+    if (elements.modalPhoneGroup) {
+        elements.modalPhoneGroup.style.display = "block";
+    }
+
+    if (elements.modalSubmitBtn) {
+        elements.modalSubmitBtn.textContent =
+            type === "deposit" ? "Continue Deposit" : "Continue Withdrawal";
+
+        elements.modalSubmitBtn.disabled = false;
+    }
+
+    elements.modalOverlay.style.display = "flex";
+}
+
+function closeModal() {
+    if (elements.modalOverlay) {
+        elements.modalOverlay.style.display = "none";
+    }
+}
+
+// Keep these functions available to existing HTML onclick attributes.
+window.openModal = openModal;
+window.closeModal = closeModal;
+
+// ========================================
+// DEPOSIT / WITHDRAW HANDLING
+// ========================================
+
+async function handleModalSubmit() {
+    const amount = Number(elements.modalAmount?.value || 0);
+    const phone = elements.modalPhone?.value?.trim() || "";
+    const method = elements.modalMethod?.value || "";
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+        showToast("Please enter a valid amount.");
+        return;
+    }
+
+    if (!method) {
+        showToast("Please select a payment method.");
+        return;
+    }
+
+    if (!phone) {
+        showToast("Please enter your phone number.");
+        return;
+    }
+
+    if (elements.modalSubmitBtn) {
+        elements.modalSubmitBtn.disabled = true;
+        elements.modalSubmitBtn.textContent = "Please wait...";
+    }
+
+    try {
+        // IMPORTANT:
+        // No balance is changed here.
+        // Payment processing must be connected to a verified
+        // payment-provider backend before money can be moved.
+
+        showToast(
+            "Payment processing is not connected yet. No money has been moved."
+        );
+
+        closeModal();
+
+    } finally {
+        if (elements.modalSubmitBtn) {
+            elements.modalSubmitBtn.disabled = false;
+            elements.modalSubmitBtn.textContent =
+                currentModalType === "deposit"
+                    ? "Continue Deposit"
+                    : "Continue Withdrawal";
+        }
+    }
+}
+
+if (elements.modalSubmitBtn) {
+    elements.modalSubmitBtn.addEventListener(
+        "click",
+        handleModalSubmit
+    );
+}
+
+// ========================================
+// TOAST NOTIFICATIONS
+// ========================================
+
+function showToast(message) {
+    if (!elements.toast || !elements.toastMessage) {
+        console.log(message);
+        return;
+    }
+
+    elements.toastMessage.textContent = message;
+    elements.toast.classList.add("show");
+
+    setTimeout(() => {
+        elements.toast.classList.remove("show");
+    }, 3500);
+}
+
+// ========================================
+// LOGOUT
+// ========================================
+
+async function logout() {
+    try {
+        await signOut(auth);
+
+        localStorage.removeItem("shora_user");
+
+        window.location.href = "login.html";
+
+    } catch (error) {
+        console.error("Logout failed:", error);
+        showToast("Could not log out. Please try again.");
+    }
+}
+
+if (elements.logoutBtn) {
+    elements.logoutBtn.addEventListener("click", logout);
+}
+
+// ========================================
+// CURRENT DATE
+// ========================================
+
+if (elements.currentDate) {
+    elements.currentDate.textContent =
+        new Date().toLocaleDateString(undefined, {
+            weekday: "long",
+            year: "numeric",
+            month: "long",
+            day: "numeric"
         });
+}
 
-        // ========================================
-        // LOAD USER DATA FROM FIREBASE
-        // ========================================
+// ========================================
+// FIREBASE AUTHENTICATION
+// ========================================
 
-        async function loadUserData(uid) {
-            try {
-                const userRef = ref(db, `users/${uid}`);
-                const snapshot = await get(userRef);
-                
-                if (snapshot.exists()) {
-                    const data = snapshot.val();
-                    
-                    userData.username = data.username || 'Player';
-                    userData.email = data.email || 'No email';
-                    userData.phone = data.phone || 'No phone';
-                    userData.joined = data.createdAt ? new Date(data.createdAt).toLocaleDateString() : 'Recently';
-                    userData.balance = data.balance || 0;
-                    userData.status = data.status || 'active';
-                    
-                } else {
-                    await createDefaultUserData(uid);
-                }
-                
-            } catch (error) {
-                console.error('Error loading user data:', error);
-                loadFromLocalStorage();
-            }
-        }
+onAuthStateChanged(auth, async (user) => {
+    if (!user) {
+        window.location.replace("login.html");
+        return;
+    }
 
-        // ========================================
-        // CREATE DEFAULT USER DATA
-        // ========================================
+    currentUser = user;
 
-        async function createDefaultUserData(uid) {
-            const defaultData = {
-                username: currentUser.displayName || 'Player',
-                email: currentUser.email || 'No email',
-                phone: 'Not provided',
-                balance: 5000,
-                status: 'active',
-                createdAt: new Date().toISOString()
-            };
-            
-            try {
-                await update(ref(db, `users/${uid}`), defaultData);
-                Object.assign(userData, defaultData);
-                updateUI();
-            } catch (error) {
-                console.error('Error creating default data:', error);
-            }
-        }
+    console.log("Authenticated user:", user.uid);
 
-        // ========================================
-        // LOAD ADVERTISEMENT IMAGE
-        // ========================================
+    const maintenanceAllowed = await checkMaintenanceMode();
 
-        function loadAdvertisementImage() {
-            const adImage = document.querySelector('.ad-image');
-            if (!adImage) return;
-            
-            // ✅ Use the GitHub image URL
-            adImage.innerHTML = `
-                <img src="${ADVERTISEMENT_IMAGE_URL}" 
-                     alt="Advertisement" 
-                     style="width:100%; height:100%; object-fit:cover; border-radius:8px;"
-                     onerror="this.parentElement.innerHTML='<div class=\\'placeholder\\'><i class=\\'fas fa-image\\'></i><span>Ad image not found</span></div>'">
-            `;
-            adImage.classList.add('has-image');
-            console.log('🖼️ Advertisement image loaded from GitHub');
-        }
+    if (!maintenanceAllowed) {
+        return;
+    }
 
-        // ========================================
-        // LOCAL STORAGE BACKUP
-        // ========================================
+    const profileLoaded = await loadUserData(user);
 
-        function loadFromLocalStorage() {
-            try {
-                const uid = currentUser?.uid;
-                if (uid) {
-                    const key = `shora_user_data_${uid}`;
-                    const data = localStorage.getItem(key);
-                    if (data) {
-                        const parsed = JSON.parse(data);
-                        Object.assign(userData, parsed);
-                    }
-                }
-            } catch (e) {
-                console.error('Error loading from localStorage:', e);
-            }
-        }
+    if (!profileLoaded) {
+        console.error("Dashboard access stopped because profile loading failed.");
+        return;
+    }
 
-        // ========================================
-        // UPDATE UI
-        // ========================================
+    loadAdvertisementImage();
 
-        function updateUI() {
-            document.getElementById('navUsername').textContent = userData.username;
-            document.getElementById('balanceDisplay').textContent = userData.balance.toLocaleString();
-            document.getElementById('welcomeName').textContent = userData.username;
-            document.getElementById('profileName').textContent = userData.username;
-            document.getElementById('profileEmail').textContent = userData.email;
-            document.getElementById('profilePhone').textContent = userData.phone;
-            document.getElementById('profileJoined').textContent = userData.joined;
-            document.getElementById('avatarInitial').textContent = userData.username.charAt(0).toUpperCase();
+    console.log("SHORA GAMES DASHBOARD READY");
+});
 
-            const statusBadge = document.getElementById('statusBadge');
-            if (userData.status === 'active') {
-                statusBadge.textContent = '✅ Active';
-                statusBadge.className = 'status-badge';
-            } else if (userData.status === 'blocked') {
-                statusBadge.textContent = '🔒 Blocked';
-                statusBadge.className = 'status-badge blocked';
-            } else {
-                statusBadge.textContent = '⏳ Pending';
-                statusBadge.className = 'status-badge pending';
-            }
+// ========================================
+// END OF DASHBOARD MODULE
+// ========================================
 
-            document.getElementById('statBalance').textContent = userData.balance.toLocaleString() + ' RWF';
-        }
-
-        // ========================================
-        // MODAL
-        // ========================================
-
-        window.openModal = function(type) {
-            modalType = type;
-            const overlay = document.getElementById('modalOverlay');
-            const title = document.getElementById('modalTitle');
-            const sub = document.getElementById('modalSub');
-            const submitBtn = document.getElementById('modalSubmitBtn');
-            const phoneGroup = document.getElementById('modalPhoneGroup');
-
-            if (type === 'deposit') {
-                title.textContent = '💰 Deposit Funds';
-                sub.textContent = 'Add money to your Shora Games wallet';
-                submitBtn.className = 'btn-submit deposit';
-                submitBtn.innerHTML = '<i class="fas fa-arrow-down"></i> Deposit';
-                phoneGroup.style.display = 'block';
-            } else {
-                title.textContent = '💸 Withdraw Funds';
-                sub.textContent = 'Withdraw money from your Shora Games wallet';
-                submitBtn.className = 'btn-submit withdraw';
-                submitBtn.innerHTML = '<i class="fas fa-arrow-up"></i> Withdraw';
-                phoneGroup.style.display = 'block';
-            }
-
-            document.getElementById('modalAmount').value = '';
-            document.getElementById('modalMethod').value = 'MTN';
-            document.getElementById('modalPhone').value = '';
-
-            overlay.classList.add('show');
-        };
-
-        window.closeModal = function() {
-            document.getElementById('modalOverlay').classList.remove('show');
-        };
-
-        window.handleModalSubmit = async function(event) {
-            event.preventDefault();
-
-            const amount = parseInt(document.getElementById('modalAmount').value);
-            const method = document.getElementById('modalMethod').value;
-            const phone = document.getElementById('modalPhone').value.trim();
-
-            if (!amount || amount < 100) {
-                showToast('Please enter a valid amount (minimum 100 RWF)', 'error');
-                return;
-            }
-
-            if (!phone || phone.length < 9) {
-                showToast('Please enter a valid phone number', 'error');
-                return;
-            }
-
-            if (!currentUser) {
-                showToast('Please login first', 'error');
-                return;
-            }
-
-            if (isMaintenanceActive) {
-                showToast('⚠️ Site is under maintenance. Please try again later.', 'error');
-                return;
-            }
-
-            const uid = currentUser.uid;
-
-            if (modalType === 'deposit') {
-                userData.balance += amount;
-                await update(ref(db, `users/${uid}`), { balance: userData.balance });
-                showToast(`💰 Deposit of ${amount.toLocaleString()} RWF initiated!`, 'success');
-
-                setTimeout(async () => {
-                    showToast(`✅ Deposit of ${amount.toLocaleString()} RWF confirmed!`, 'success');
-                    updateUI();
-                }, 2000);
-
-            } else {
-                if (amount > userData.balance) {
-                    showToast('❌ Insufficient balance!', 'error');
-                    return;
-                }
-                userData.balance -= amount;
-                await update(ref(db, `users/${uid}`), { balance: userData.balance });
-                showToast(`💸 Withdrawal of ${amount.toLocaleString()} RWF initiated!`, 'success');
-
-                setTimeout(async () => {
-                    showToast(`✅ Withdrawal of ${amount.toLocaleString()} RWF processed!`, 'success');
-                    updateUI();
-                }, 3000);
-            }
-
-            updateUI();
-            closeModal();
-        };
-
-        // ========================================
-        // TOAST
-        // ========================================
-
-        function showToast(message, type = 'info') {
-            const toast = document.getElementById('toast');
-            const msg = document.getElementById('toastMessage');
-            msg.textContent = message;
-            toast.className = 'toast-cyber';
-            if (type === 'error') toast.classList.add('error');
-            if (type === 'success') toast.classList.add('success');
-            toast.style.display = 'flex';
-            clearTimeout(window.toastTimeout);
-            window.toastTimeout = setTimeout(() => {
-                toast.style.display = 'none';
-            }, 4000);
-        }
-
-        // ========================================
-        // BALANCE ANIMATION
-        // ========================================
-
-        function startBalanceAnimation() {
-            const balanceEl = document.getElementById('balanceDisplay');
-            const target = userData.balance;
-            let current = 0;
-            const duration = 1000;
-            const startTime = Date.now();
-
-            function animate() {
-                const elapsed = Date.now() - startTime;
-                const progress = Math.min(elapsed / duration, 1);
-                const eased = 1 - Math.pow(1 - progress, 3);
-                const value = Math.floor(eased * target);
-                balanceEl.textContent = value.toLocaleString();
-                if (progress < 1) {
-                    requestAnimationFrame(animate);
-                }
-            }
-            animate();
-        }
-
-        // ========================================
-        // LOGOUT
-        // ========================================
-
-        document.getElementById('logoutBtn').addEventListener('click', function(e) {
-            e.preventDefault();
-            if (confirm('Are you sure you want to logout?')) {
-                localStorage.removeItem('shora_user');
-                window.location.href = 'login.html';
-            }
-        });
-
-        // ========================================
-        // DATE DISPLAY
-        // ========================================
-
-        document.getElementById('currentDate').textContent = new Date().toLocaleDateString('en-US', {
-            weekday: 'short',
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric'
-        });
-
-        // ========================================
-        // CONSOLE
-        // ========================================
-
-        console.log('%c🎮 SHORA GAMES - DASHBOARD', 'color: #00BFFF; font-size: 20px; font-weight: bold;');
-        console.log('%c🔥 Connected to Firebase', 'color: #00E676;');
-        console.log('%c👤 User data loaded from Firebase', 'color: #FFC857;');
-        console.log('%c🛡️ Maintenance mode check active', 'color: #FF4D6D;');
-        console.log('%c📱 Fully responsive for all devices', 'color: #A7B5C5;');
-        console.log('%c💰 Balance only - Clean dashboard', 'color: #FFD700;');
-        console.log('%c🖼️ Advertisement image loaded from GitHub', 'color: #00BFFF;');
     </script>
 
 </body>
