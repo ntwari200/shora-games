@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes"/>
+<meta name="theme-color" content="#06111F"/>
+<title>Shora Games — Verify Email</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Syne:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+<style>
+  :root {
+    --bg-deep: #06111F;
+    --bg-secondary: #0B1F36;
+    --bg-tertiary: #102A43;
+    --glow-primary: #00BFFF;
+    --glow-primary-dim: rgba(0, 191, 255, 0.3);
+    --glow-success: #00E5A0;
+    --text-primary: #F8FAFC;
+    --text-muted: #94A3B8;
+    --border-glow: rgba(0, 191, 255, 0.25);
+    --blur-lg: blur(20px);
+    --glow-error: #FF4D6D;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg-deep);
+    font-family: 'Syne', 'Inter', sans-serif;
+    color: var(--text-primary);
+    min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background: linear-gradient(135deg, var(--bg-deep) 0%, var(--bg-secondary) 50%, var(--bg-tertiary) 100%);
+    z-index: -2;
+  }
+  body::after {
+    content: ''; position: fixed; top: 50%; left: 50%; width: 100%; height: 100%;
+    background: radial-gradient(circle at center, rgba(0, 191, 255, 0.12) 0%, transparent 70%);
+    transform: translate(-50%, -50%); pointer-events: none; z-index: -1;
+  }
+  .grid-overlay {
+    position: fixed; inset: 0;
+    background-image: linear-gradient(rgba(0, 191, 255, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 191, 255, 0.03) 1px, transparent 1px);
+    background-size: 40px 40px; pointer-events: none; z-index: 0;
+  }
+  .particles { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+  .particle {
+    position: absolute; width: 2px; height: 2px; background: var(--glow-primary);
+    border-radius: 50%; opacity: 0; animation: float-particle linear infinite;
+  }
+  @keyframes float-particle {
+    0% { opacity: 0; transform: translateY(0) scale(0); }
+    10% { opacity: 0.6; } 90% { opacity: 0.3; }
+    100% { opacity: 0; transform: translateY(-100vh) scale(1.5); }
+  }
+  .glow-line {
+    position: fixed; left: 0; width: 100%; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--glow-primary), transparent);
+    box-shadow: 0 0 20px var(--glow-primary); opacity: 0.3;
+    pointer-events: none; z-index: 0;
+  }
+  .glow-line-top { top: 80px; } .glow-line-bottom { bottom: 80px; }
+  .page {
+    position: relative; z-index: 1; min-height: 100vh; display: flex;
+    align-items: center; justify-content: center; padding: 2rem 1rem;
+  }
+  .verify-card {
+    background: rgba(6, 17, 31, 0.85); backdrop-filter: var(--blur-lg);
+    -webkit-backdrop-filter: var(--blur-lg);
+    border: 1px solid var(--border-glow); border-radius: 28px;
+    padding: 2.5rem 2rem; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    position: relative; overflow: hidden; width: 100%; max-width: 480px;
+    animation: slide-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  @keyframes slide-up { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+  .logo { text-align: center; margin-bottom: 2rem; }
+  .logo-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 60px; height: 60px;
+    background: linear-gradient(135deg, rgba(0, 191, 255, 0.2), rgba(0, 191, 255, 0.05));
+    border-radius: 16px; margin-bottom: 0.75rem; font-size: 32px;
+    border: 1px solid rgba(0, 191, 255, 0.3); box-shadow: 0 0 20px rgba(0, 191, 255, 0.2);
+  }
+  .logo-title {
+    font-family: 'Orbitron', monospace; font-size: 1.5rem; font-weight: 900;
+    background: linear-gradient(90deg, #00BFFF, #7C3AED);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    letter-spacing: 2px;
+  }
+  .logo-sub { font-size: 0.7rem; color: var(--text-muted); letter-spacing: 3px; text-transform: uppercase; margin-top: 4px; }
+  .status-icon {
+    width: 82px; height: 82px; margin: 0 auto 1.4rem; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--glow-primary); font-size: 2rem;
+    background: rgba(0, 191, 255, 0.09); border: 1px solid var(--border-glow);
+    box-shadow: 0 0 28px rgba(0, 191, 255, 0.12);
+  }
+  .status-icon.success { color: var(--glow-success); border-color: var(--glow-success); background: rgba(0, 229, 160, 0.09); }
+  .status-icon.error { color: var(--glow-error); border-color: var(--glow-error); background: rgba(255, 77, 109, 0.09); }
+  .title {
+    font-family: 'Orbitron', monospace; font-size: 1.25rem; font-weight: 700;
+    margin-bottom: 0.75rem; text-align: center; line-height: 1.5;
+  }
+  .title i { color: var(--glow-primary); margin-right: 7px; }
+  .description { font-size: 0.88rem; color: var(--text-muted); line-height: 1.7; text-align: center; margin-bottom: 1.5rem; }
+  .message-box {
+    display: none; background: rgba(0, 229, 160, 0.1); border: 1px solid var(--glow-success);
+    border-radius: 12px; padding: 1rem; margin-top: 1.25rem; text-align: center;
+    animation: fade-in 0.4s ease;
+  }
+  .message-box.show { display: block; }
+  .message-box i, .message-box p { color: var(--glow-success); }
+  .message-box i { font-size: 1.2rem; margin-bottom: 8px; }
+  .message-box p { font-size: 0.85rem; line-height: 1.6; }
+  .error-box {
+    display: none; background: rgba(255, 77, 109, 0.1); border: 1px solid var(--glow-error);
+    border-radius: 12px; padding: 1rem; margin-top: 1.25rem; text-align: center;
+    animation: fade-in 0.4s ease;
+  }
+  .error-box.show { display: block; }
+  .error-box i, .error-box p { color: var(--glow-error); }
+  .error-box i { font-size: 1.2rem; margin-bottom: 8px; }
+  .error-box p { font-size: 0.85rem; line-height: 1.6; }
+  .btn-action {
+    width: 100%; padding: 0.95rem; margin-top: 1.5rem;
+    background: linear-gradient(135deg, rgba(0, 191, 255, 0.2), rgba(0, 191, 255, 0.08));
+    border: 1px solid var(--glow-primary); border-radius: 14px;
+    color: var(--text-primary); font-family: 'Orbitron', monospace;
+    font-size: 0.82rem; font-weight: 700; letter-spacing: 1.5px;
+    cursor: pointer; transition: all 0.3s ease; display: flex;
+    align-items: center; justify-content: center; gap: 10px; text-decoration: none;
+  }
+  .btn-action:hover { transform: translateY(-2px); box-shadow: 0 0 25px rgba(0, 191, 255, 0.3); }
+  .btn-action.secondary { margin-top: 0.75rem; background: transparent; border-color: var(--border-glow); color: var(--text-muted); }
+  .btn-action.hidden { display: none; }
+  .footnote { margin-top: 1.5rem; color: var(--text-muted); font-size: 0.72rem; line-height: 1.6; text-align: center; }
+  .loader {
+    width: 24px; height: 24px; border: 2px solid rgba(255,255,255,.2);
+    border-top-color: var(--glow-primary); border-radius: 50%; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes fade-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+  @media (max-width: 480px) {
+    .verify-card { padding: 1.5rem; margin: 1rem; }
+    .title { font-size: 1.05rem; }
+  }
+</style>
+</head>
+<body>
+<div class="grid-overlay"></div>
+<div class="particles" id="particles"></div>
+<div class="glow-line glow-line-top"></div>
+<div class="glow-line glow-line-bottom"></div>
+
+<div class="page">
+  <main class="verify-card" aria-live="polite">
+    <div class="logo">
+      <div class="logo-icon"><i class="fas fa-gamepad"></i></div>
+      <div class="logo-title">SHORA GAMES</div>
+      <div class="logo-sub">Play · Compete · Win</div>
+    </div>
+
+    <div class="status-icon" id="statusIcon"><i class="fas fa-spinner fa-spin"></i></div>
+    <h1 class="title" id="heading"><i class="fas fa-shield-alt"></i> Verifying Your Email</h1>
+    <p class="description" id="description">Please wait while ShoraGames securely confirms your email address.</p>
+
+    <div class="message-box" id="successBox">
+      <i class="fas fa-check-circle"></i>
+      <p id="successText">Your email address has been verified successfully.</p>
+    </div>
+    <div class="error-box" id="errorBox">
+      <i class="fas fa-exclamation-triangle"></i>
+      <p id="errorText">We could not verify this link.</p>
+    </div>
+
+    <a class="btn-action hidden" id="loginButton" href="/login.html">
+      <i class="fas fa-sign-in-alt"></i> CONTINUE TO LOGIN
+    </a>
+    <a class="btn-action secondary hidden" id="homeButton" href="/">
+      <i class="fas fa-home"></i> RETURN TO SHORAGAMES
+    </a>
+    <p class="footnote">If you did not create a ShoraGames account, you can safely ignore this email.</p>
+  </main>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js";
+  import { getAuth, applyActionCode, checkActionCode, reload } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
+
+  // Public Firebase web configuration only. Never put the Resend API key here.
+  const firebaseConfig = {
+    apiKey: "AIzaSyDTcM9aUFhOpJTdQTSZAF_1XMEt6GL48Hs",
+    authDomain: "shora-games.firebaseapp.com",
+    projectId: "shora-games",
+    databaseURL: "https://shora-games-default-rtdb.firebaseio.com/"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+
+  // Decorative particles, matching the ShoraGames reset-password page.
+  (function createParticles() {
+    const container = document.getElementById("particles");
+    for (let i = 0; i < 40; i++) {
+      const particle = document.createElement("div");
+      particle.className = "particle";
+      particle.style.cssText = `left:${Math.random()*100}%;bottom:${Math.random()*20}%;animation-duration:${6+Math.random()*10}s;animation-delay:${Math.random()*8}s;width:${1+Math.random()*3}px;height:${1+Math.random()*3}px`;
+      container.appendChild(particle);
+    }
+  })();
+
+  const statusIcon = document.getElementById("statusIcon");
+  const heading = document.getElementById("heading");
+  const description = document.getElementById("description");
+  const successBox = document.getElementById("successBox");
+  const successText = document.getElementById("successText");
+  const errorBox = document.getElementById("errorBox");
+  const errorText = document.getElementById("errorText");
+  const loginButton = document.getElementById("loginButton");
+  const homeButton = document.getElementById("homeButton");
+
+  function showSuccess(message) {
+    statusIcon.className = "status-icon success";
+    statusIcon.innerHTML = '<i class="fas fa-check"></i>';
+    heading.innerHTML = '<i class="fas fa-check-circle"></i> Email Verified!';
+    description.textContent = "Your ShoraGames account email has been confirmed.";
+    successText.textContent = message;
+    successBox.classList.add("show");
+    errorBox.classList.remove("show");
+    loginButton.classList.remove("hidden");
+    homeButton.classList.remove("hidden");
+  }
+
+  function showError(message) {
+    statusIcon.className = "status-icon error";
+    statusIcon.innerHTML = '<i class="fas fa-times"></i>';
+    heading.innerHTML = '<i class="fas fa-exclamation-circle"></i> Verification Failed';
+    description.textContent = "We could not complete your email verification.";
+    errorText.textContent = message;
+    errorBox.classList.add("show");
+    successBox.classList.remove("show");
+    homeButton.classList.remove("hidden");
+  }
+
+  function friendlyError(error) {
+    switch (error?.code) {
+      case "auth/expired-action-code":
+        return "This verification link has expired. Please request a new verification email.";
+      case "auth/invalid-action-code":
+        return "This verification link is invalid or has already been used. If your email is still unverified, request a new link.";
+      case "auth/user-disabled":
+        return "This account has been disabled. Please contact ShoraGames support.";
+      case "auth/user-not-found":
+        return "The account associated with this verification link could not be found.";
+      case "auth/operation-not-allowed":
+        return "Email/password authentication is not enabled for this Firebase project. Please contact support.";
+      default:
+        return "The link may have expired, already been used, or is incomplete. Please request a new verification email.";
+    }
+  }
+
+  async function handleEmailVerification() {
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get("mode");
+    const oobCode = params.get("oobCode");
+
+    if (mode !== "verifyEmail" || !oobCode) {
+      showError("This is not a valid email-verification link. Please open the complete link from your ShoraGames email.");
+      return;
+    }
+
+    try {
+      // Check the one-time Firebase action code before applying it.
+      await checkActionCode(auth, oobCode);
+      await applyActionCode(auth, oobCode);
+
+      // Refresh the currently signed-in user's auth state, if this browser has one.
+      if (auth.currentUser) {
+        try { await reload(auth.currentUser); } catch (refreshError) {
+          console.warn("Could not refresh the current browser session:", refreshError);
+        }
+      }
+
+      showSuccess("Your email address is now verified. You can safely return to ShoraGames and sign in.");
+      // Remove the one-time verification code from the address bar after success.
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch (error) {
+      console.error("ShoraGames email verification error:", error);
+      showError(friendlyError(error));
+    }
+  }
+
+  handleEmailVerification();
+  console.log("%cSHORA GAMES — EMAIL VERIFICATION", "color:#00BFFF;font-size:14px;font-weight:bold;");
+</script>
+</body>
+</html>
