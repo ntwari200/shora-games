@@ -9,15 +9,32 @@ const app = express();
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 app.use(cors({
-    origin: ['https://shora-frontend.onrender.com', 'http://localhost:3000']
+    origin: [
+        'https://shoragames.org',
+        'https://www.shoragames.org',
+        'https://shora-frontend.onrender.com',
+        'http://localhost:3000',
+        'http://localhost:5000'
+    ]
 }));
 
 app.use(express.json());
 
+// ============================================
+// HEALTH CHECK
+// ============================================
 app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', message: 'Shora Email Service running' });
+    res.json({
+        status: 'ok',
+        message: 'Shora Email Service running',
+        resend: !!process.env.RESEND_API_KEY,
+        from: process.env.FROM_EMAIL || 'Shora Games <noreply@shoragames.org>'
+    });
 });
 
+// ============================================
+// SEND VERIFICATION CODE
+// ============================================
 app.post('/api/send-verification', async (req, res) => {
     const { email, username, code } = req.body;
 
@@ -27,7 +44,7 @@ app.post('/api/send-verification', async (req, res) => {
 
     try {
         const { data, error } = await resend.emails.send({
-            from: process.env.FROM_EMAIL || 'Shora Games <noreply@shora-games.com>',
+            from: process.env.FROM_EMAIL || 'Shora Games <noreply@shoragames.org>',
             to: [email],
             subject: '🎮 Verify your Shora Games account',
             html: `
@@ -60,10 +77,14 @@ app.post('/api/send-verification', async (req, res) => {
 
         res.json({ success: true, message: 'Verification email sent!' });
     } catch (error) {
+        console.error('send-verification error:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });
 
+// ============================================
+// SEND PASSWORD RESET
+// ============================================
 app.post('/api/send-password-reset', async (req, res) => {
     const { email, username, resetLink } = req.body;
 
@@ -73,7 +94,7 @@ app.post('/api/send-password-reset', async (req, res) => {
 
     try {
         const { data, error } = await resend.emails.send({
-            from: process.env.FROM_EMAIL || 'Shora Games <noreply@shora-games.com>',
+            from: process.env.FROM_EMAIL || 'Shora Games <noreply@shoragames.org>',
             to: [email],
             subject: '🔐 Reset your Shora Games password',
             html: `
@@ -107,12 +128,17 @@ app.post('/api/send-password-reset', async (req, res) => {
 
         res.json({ success: true, message: 'Password reset email sent!' });
     } catch (error) {
+        console.error('send-password-reset error:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });
 
+// ============================================
+// START
+// ============================================
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
     console.log(`✅ Shora Email Service running on port ${PORT}`);
-    console.log(`📧 Resend email service active`);
+    console.log(`📧 Resend: ${process.env.RESEND_API_KEY ? 'configured' : 'NOT configured'}`);
+    console.log(`📨 From: ${process.env.FROM_EMAIL || 'Shora Games <noreply@shoragames.org>'}`);
 });
