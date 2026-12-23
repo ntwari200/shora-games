@@ -27,7 +27,7 @@ app.post('/api/send-verification', async (req, res) => {
 
     try {
         const { data, error } = await resend.emails.send({
-            from: process.env.FROM_EMAIL || 'Shora Games <noreply@shora-games.com>',
+            from: process.env.FROM_EMAIL || 'Shora Games <noreply@shoragames.org>',
             to: [email],
             subject: '🎮 Verify your Shora Games account',
             html: `
