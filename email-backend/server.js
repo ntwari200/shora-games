@@ -2,10 +2,20 @@ const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
 const { Resend } = require('resend');
-
+const { Pool } = require('pg');
 dotenv.config();
 
 const app = express();
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: {
+        rejectUnauthorized: false
+    }
+});
+
+pool.on('error', (err) => {
+    console.error('Unexpected Neon database error:', err.message);
+});
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 app.use(cors({
@@ -14,10 +24,25 @@ app.use(cors({
 
 app.use(express.json());
 
-app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', message: 'Shora Email Service running' });
-});
+app.get('/api/health', async (req, res) => {
+    try {
+        await pool.query('SELECT 1');
 
+        res.json({
+            status: 'ok',
+            message: 'Shora Email Service running',
+            database: 'connected'
+        });
+
+    } catch (error) {
+        console.error('Neon connection failed:', error.message);
+
+        res.status(503).json({
+            status: 'error',
+            message: 'Email service running, but database connection failed'
+        });
+    }
+});
 app.post('/api/send-verification', async (req, res) => {
     const { email, username, code } = req.body;
 
