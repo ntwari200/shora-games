@@ -4,6 +4,8 @@ const dotenv = require('dotenv');
 const { Resend } = require('resend');
 const { Pool } = require('pg');
 const admin = require('firebase-admin');
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 dotenv.config();
 // ========================================
 // FIREBASE ADMIN INITIALIZATION
@@ -40,7 +42,79 @@ app.use(cors({
 }));
 
 app.use(express.json());
+// ========================================
+// SECURITY HELPERS
+// ========================================
 
+// Normalize email addresses
+function normalizeEmail(email) {
+    return String(email || '').trim().toLowerCase();
+}
+
+// Safely display user-provided text in HTML emails
+function escapeHtml(value) {
+    return String(value || '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[char]);
+}
+
+// Generate a cryptographically secure six-digit code
+function generateVerificationCode() {
+    return crypto.randomInt(100000, 1000000).toString();
+}
+
+// Hash verification codes
+async function hashCode(code) {
+    return bcrypt.hash(code, 12);
+}
+
+// Verify a submitted code
+async function compareCode(code, hashedCode) {
+    return bcrypt.compare(code, hashedCode);
+}
+// ========================================
+// FIREBASE AUTHENTICATION MIDDLEWARE
+// ========================================
+
+async function authenticateFirebase(req, res, next) {
+    try {
+        const authorization = req.headers.authorization;
+
+        if (!authorization || !authorization.startsWith('Bearer ')) {
+            return res.status(401).json({
+                success: false,
+                message: 'Authentication required.'
+            });
+        }
+
+        const idToken = authorization.split(' ')[1];
+
+        const decodedToken = await admin.auth().verifyIdToken(idToken);
+
+        req.firebaseUser = decodedToken;
+
+        next();
+
+    } catch (error) {
+        return res.status(401).json({
+            success: false,
+            message: 'Invalid or expired authentication token.'
+        });
+    }
+}
+// Generate a secure password-reset token
+function generateResetToken() {
+    return crypto.randomBytes(32).toString('hex');
+}
+
+// Hash reset tokens
+function hashResetToken(token) {
+    return crypto.createHash('sha256').update(token).digest('hex');
+}
 app.get('/api/health', async (req, res) => {
     try {
         await pool.query('SELECT 1');
