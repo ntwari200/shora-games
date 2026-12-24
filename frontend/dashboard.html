@@ -705,7 +705,11 @@
 
         import { initializeApp } from "firebase/app";
         import { getDatabase, ref, onValue, get, child, update } from "firebase/database";
-        import { getAuth, onAuthStateChanged } from "firebase/auth";
+        import {
+    getAuth,
+    onAuthStateChanged,
+    signOut
+} from "firebase/auth";
 
         // ========================================
         // FIREBASE CONFIG
