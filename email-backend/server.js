@@ -249,6 +249,144 @@ app.post('/api/send-verification', authenticateFirebase, async (req, res) => {
     }
 });
 
+app.post('/api/verify-code', authenticateFirebase, async (req, res) => {
+    const client = await pool.connect();
+
+    try {
+        const uid = req.firebaseUser.uid;
+        const email = normalizeEmail(req.firebaseUser.email);
+        const code = String(req.body.code || '').trim();
+
+        if (!/^\d{6}$/.test(code)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Enter a valid six-digit verification code.'
+            });
+        }
+
+        await client.query('BEGIN');
+
+        // Lock the newest unused registration code.
+        const result = await client.query(
+            `SELECT id, code_hash, expires_at, attempts
+             FROM email_verification_codes
+             WHERE email = $1
+             AND firebase_uid = $2
+             AND purpose = 'registration'
+             AND used = FALSE
+             ORDER BY created_at DESC
+             LIMIT 1
+             FOR UPDATE`,
+            [email, uid]
+        );
+
+        if (result.rowCount === 0) {
+            await client.query('ROLLBACK');
+
+            return res.status(400).json({
+                success: false,
+                message: 'No active verification code. Request a new one.'
+            });
+        }
+
+        const record = result.rows[0];
+
+        if (new Date(record.expires_at) <= new Date()) {
+            await client.query(
+                `UPDATE email_verification_codes
+                 SET used = TRUE
+                 WHERE id = $1`,
+                [record.id]
+            );
+
+            await client.query('COMMIT');
+
+            return res.status(400).json({
+                success: false,
+                message: 'Verification code expired. Request a new one.'
+            });
+        }
+
+        if (record.attempts >= 5) {
+            await client.query(
+                `UPDATE email_verification_codes
+                 SET used = TRUE
+                 WHERE id = $1`,
+                [record.id]
+            );
+
+            await client.query('COMMIT');
+
+            return res.status(429).json({
+                success: false,
+                message: 'Too many attempts. Request a new code.'
+            });
+        }
+
+        const valid = await compareCode(code, record.code_hash);
+
+        if (!valid) {
+            await client.query(
+                `UPDATE email_verification_codes
+                 SET attempts = attempts + 1
+                 WHERE id = $1`,
+                [record.id]
+            );
+
+            await client.query('COMMIT');
+
+            return res.status(400).json({
+                success: false,
+                message: 'Incorrect verification code.'
+            });
+        }
+
+        // Confirm the Firebase account is still eligible.
+        const firebaseUser = await admin.auth().getUser(uid);
+
+        if (
+            !firebaseUser.email ||
+            normalizeEmail(firebaseUser.email) !== email
+        ) {
+            throw new Error('Firebase account email mismatch.');
+        }
+
+        if (!firebaseUser.emailVerified) {
+            await admin.auth().updateUser(uid, {
+                emailVerified: true
+            });
+        }
+
+        // Consume the code permanently.
+        await client.query(
+            `UPDATE email_verification_codes
+             SET used = TRUE
+             WHERE id = $1`,
+            [record.id]
+        );
+
+        await client.query('COMMIT');
+
+        return res.json({
+            success: true,
+            message: 'Email verified successfully.'
+        });
+
+    } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+
+        console.error('Code verification error:', error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Unable to verify your email. Please try again.'
+        });
+
+    } finally {
+        client.release();
+    }
+});
+
 
 
 
