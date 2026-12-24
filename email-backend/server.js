@@ -3,8 +3,25 @@ const cors = require('cors');
 const dotenv = require('dotenv');
 const { Resend } = require('resend');
 const { Pool } = require('pg');
+const admin = require('firebase-admin');
 dotenv.config();
+// ========================================
+// FIREBASE ADMIN INITIALIZATION
+// ========================================
 
+if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
+    throw new Error('FIREBASE_SERVICE_ACCOUNT is missing');
+}
+
+const serviceAccount = JSON.parse(
+    process.env.FIREBASE_SERVICE_ACCOUNT
+);
+
+admin.initializeApp({
+    credential: admin.credential.cert(serviceAccount)
+});
+
+console.log('✅ Firebase Admin connected successfully');
 const app = express();
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
