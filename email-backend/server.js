@@ -409,6 +409,164 @@ transactionStarted = false;
 });
 
 
+// ========================================
+// PASSWORD RESET - SEND VERIFICATION CODE
+// ========================================
+
+app.post('/api/send-password-reset-code', async (req, res) => {
+    try {
+        const email = normalizeEmail(req.body.email);
+
+        if (
+            !email ||
+            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: 'Enter a valid email address.'
+            });
+        }
+
+        const genericMessage =
+            'If an eligible account exists, a password reset code will be sent.';
+
+        // Check the latest request to enforce a 60-second waiting period.
+        const recentRequest = await pool.query(
+            `SELECT id
+             FROM email_verification_codes
+             WHERE email = $1
+             AND purpose = 'password_reset'
+             AND created_at > NOW() - INTERVAL '60 seconds'
+             ORDER BY created_at DESC
+             LIMIT 1`,
+            [email]
+        );
+
+        if (recentRequest.rowCount > 0) {
+            return res.json({
+                success: true,
+                message: genericMessage
+            });
+        }
+
+        // Look up the account directly through Firebase Admin.
+        let firebaseUser;
+
+        try {
+            firebaseUser = await admin.auth().getUserByEmail(email);
+        } catch (error) {
+            if (error.code === 'auth/user-not-found') {
+                return res.json({
+                    success: true,
+                    message: genericMessage
+                });
+            }
+
+            throw error;
+        }
+
+        // Only allow password-provider accounts to use this flow.
+        const hasPasswordProvider =
+            firebaseUser.providerData.some(
+                provider => provider.providerId === 'password'
+            );
+
+        if (!hasPasswordProvider || firebaseUser.disabled) {
+            return res.json({
+                success: true,
+                message: genericMessage
+            });
+        }
+
+        // Invalidate previous unused password-reset codes.
+        await pool.query(
+            `UPDATE email_verification_codes
+             SET used = TRUE,
+                 reset_token_hash = NULL,
+                 reset_token_expires_at = NULL
+             WHERE email = $1
+             AND purpose = 'password_reset'
+             AND used = FALSE`,
+            [email]
+        );
+
+        // Generate a new six-digit code.
+        const code = generateVerificationCode();
+        const codeHash = await hashCode(code);
+
+        // Save the hashed code in Neon.
+        const inserted = await pool.query(
+            `INSERT INTO email_verification_codes
+             (email, firebase_uid, code_hash, purpose, expires_at)
+             VALUES ($1, $2, $3, 'password_reset',
+                     NOW() + INTERVAL '15 minutes')
+             RETURNING id`,
+            [email, firebaseUser.uid, codeHash]
+        );
+
+        const recordId = inserted.rows[0].id;
+
+        // Send the code using Resend.
+        const { error } = await resend.emails.send({
+            from: process.env.FROM_EMAIL,
+            to: [email],
+            subject: 'Shora Games - Password Reset Code',
+            html: `
+                <div style="font-family:Arial;background:#0b0f17;color:white;padding:35px;border-radius:15px;max-width:550px;margin:auto">
+                    <h1 style="color:#00BFFF;text-align:center">
+                        🎮 SHORA GAMES
+                    </h1>
+
+                    <h2>Password Reset</h2>
+
+                    <p>We received a request to reset your Shora Games password.</p>
+
+                    <p>Enter this verification code:</p>
+
+                    <div style="background:#14202e;padding:25px;text-align:center;border-radius:12px">
+                        <strong style="font-size:36px;letter-spacing:8px;color:#00BFFF">
+                            ${code}
+                        </strong>
+                    </div>
+
+                    <p>This code expires in 15 minutes.</p>
+
+                    <p>If you did not request a password reset, you can ignore this email.</p>
+
+                    <p style="color:#999;font-size:12px">
+                        Shora Games Security Team
+                    </p>
+                </div>
+            `
+        });
+
+        if (error) {
+            // Invalidate only the code whose delivery failed.
+            await pool.query(
+                `UPDATE email_verification_codes
+                 SET used = TRUE
+                 WHERE id = $1`,
+                [recordId]
+            );
+
+            throw error;
+        }
+
+        return res.json({
+            success: true,
+            message: genericMessage
+        });
+
+    } catch (error) {
+        console.error('Password reset email error:', error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Unable to process your request right now. Please try again.'
+        });
+    }
+});
+
 
 
 const PORT = process.env.PORT || 5000;
