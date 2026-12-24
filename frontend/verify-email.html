@@ -1,0 +1,557 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify Email | Shora Games</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: #05080f;
+            color: #fff;
+            font-family: Inter, sans-serif;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 460px;
+            padding: 35px 28px;
+            background: #0c1421;
+            border: 1px solid rgba(0,191,255,.35);
+            border-radius: 20px;
+            box-shadow: 0 0 45px rgba(0,191,255,.09);
+            text-align: center;
+        }
+
+        .logo {
+            color: #00BFFF;
+            font-family: Orbitron, sans-serif;
+            font-size: 25px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            margin-bottom: 28px;
+        }
+
+        .icon {
+            width: 75px;
+            height: 75px;
+            margin: 0 auto 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: rgba(0,191,255,.1);
+            border: 1px solid #00BFFF;
+            color: #00BFFF;
+            font-size: 32px;
+        }
+
+        h1 {
+            font-family: Orbitron, sans-serif;
+            font-size: 21px;
+            margin-bottom: 13px;
+        }
+
+        .description {
+            color: #9caec1;
+            font-size: 14px;
+            line-height: 1.7;
+            margin-bottom: 10px;
+        }
+
+        .email {
+            color: #00BFFF;
+            font-weight: 700;
+            font-size: 14px;
+            margin: 15px 0 24px;
+            overflow-wrap: anywhere;
+        }
+
+        .code-input {
+            width: 100%;
+            padding: 17px 12px;
+            background: #07101b;
+            border: 1px solid #26384b;
+            border-radius: 10px;
+            outline: none;
+            color: #00BFFF;
+            text-align: center;
+            font-size: 27px;
+            font-weight: 800;
+            letter-spacing: 10px;
+            margin-bottom: 18px;
+        }
+
+        .code-input:focus {
+            border-color: #00BFFF;
+            box-shadow: 0 0 12px rgba(0,191,255,.15);
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            background: #00BFFF;
+            color: #00111f;
+            border: none;
+            border-radius: 10px;
+            font-weight: 800;
+            font-size: 14px;
+            cursor: pointer;
+            transition: .2s;
+        }
+
+        button:hover {
+            background: #42d0ff;
+        }
+
+        button:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+
+        .secondary {
+            margin-top: 13px;
+            background: transparent;
+            color: #00BFFF;
+            border: 1px solid #00BFFF;
+        }
+
+        .secondary:hover {
+            background: rgba(0,191,255,.1);
+        }
+
+        .message {
+            display: none;
+            margin: 17px 0;
+            padding: 12px;
+            border-radius: 9px;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .message.show {
+            display: block;
+        }
+
+        .error {
+            color: #ff7185;
+            background: rgba(255,77,109,.1);
+            border: 1px solid rgba(255,77,109,.3);
+        }
+
+        .success {
+            color: #38e69a;
+            background: rgba(56,230,154,.1);
+            border: 1px solid rgba(56,230,154,.3);
+        }
+
+        .info {
+            color: #9caec1;
+            font-size: 12px;
+            margin-top: 20px;
+            line-height: 1.6;
+        }
+
+        .footer {
+            margin-top: 28px;
+            color: #536477;
+            font-size: 11px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        @media(max-width: 420px) {
+            .container {
+                padding: 28px 20px;
+            }
+
+            h1 {
+                font-size: 18px;
+            }
+
+            .code-input {
+                font-size: 23px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="logo">SHORA GAMES</div>
+
+    <div class="icon">✉</div>
+
+    <h1>VERIFY YOUR EMAIL</h1>
+
+    <p class="description">
+        Welcome to Shora Games! We need to verify your email
+        address before you can access your gaming dashboard.
+    </p>
+
+    <div class="email" id="userEmail">Checking your account...</div>
+
+    <div id="verificationArea" class="hidden">
+
+        <input
+            id="verificationCode"
+            class="code-input"
+            type="text"
+            inputmode="numeric"
+            maxlength="6"
+            autocomplete="one-time-code"
+            placeholder="000000"
+            aria-label="Six-digit verification code"
+        >
+
+        <button id="verifyButton" type="button">
+            VERIFY EMAIL
+        </button>
+
+        <button id="resendButton" class="secondary" type="button">
+            RESEND CODE
+        </button>
+
+    </div>
+
+    <div id="message" class="message"></div>
+
+    <p class="info" id="information">
+        Your verification code is valid for 15 minutes.
+        Check your spam folder if you cannot find the email.
+    </p>
+
+    <button id="loginButton" class="secondary hidden" type="button"
+        onclick="window.location.href='login.html'">
+        RETURN TO SIGN IN
+    </button>
+
+    <div class="footer">
+        © 2026 SHORA GAMES · PLAY · COMPETE · WIN
+    </div>
+
+</div>
+
+<script type="module">
+
+    import { initializeApp }
+        from "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js";
+
+    import {
+        getAuth,
+        onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
+
+    import {
+        getDatabase,
+        ref,
+        update
+    } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-database.js";
+
+
+    // =====================================
+    // FIREBASE CONFIGURATION
+    // =====================================
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyDTcM9aUFhOpJTdQTSZAF_1XMEt6GL48Hs",
+        authDomain: "shora-games.firebaseapp.com",
+        projectId: "shora-games",
+        databaseURL: "https://shora-games-default-rtdb.firebaseio.com/"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+
+    // =====================================
+    // SHORA EMAIL BACKEND
+    // =====================================
+
+    const EMAIL_API = "https://shora-email-backend.onrender.com";
+
+
+    // =====================================
+    // PAGE ELEMENTS
+    // =====================================
+
+    const emailElement = document.getElementById("userEmail");
+    const codeInput = document.getElementById("verificationCode");
+    const verifyButton = document.getElementById("verifyButton");
+    const resendButton = document.getElementById("resendButton");
+    const messageElement = document.getElementById("message");
+    const verificationArea = document.getElementById("verificationArea");
+    const loginButton = document.getElementById("loginButton");
+    const information = document.getElementById("information");
+
+    let currentUser = null;
+    let sendingCode = false;
+    let verifyingCode = false;
+
+
+    // =====================================
+    // DISPLAY MESSAGES
+    // =====================================
+
+    function showMessage(message, type = "error") {
+        messageElement.textContent = message;
+        messageElement.className = "message show " + type;
+    }
+
+
+    function clearMessage() {
+        messageElement.className = "message";
+        messageElement.textContent = "";
+    }
+
+
+    // =====================================
+    // SEND VERIFICATION CODE
+    // =====================================
+
+    async function sendVerificationCode() {
+
+        if (!currentUser || sendingCode) return;
+
+        sendingCode = true;
+        resendButton.disabled = true;
+        clearMessage();
+
+        try {
+
+            const token = await currentUser.getIdToken(true);
+
+            const response = await fetch(
+                `${EMAIL_API}/api/send-verification`,
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${token}`
+                    },
+
+                    body: JSON.stringify({
+                        username: currentUser.displayName || "Player"
+                    })
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || "Unable to send verification code."
+                );
+            }
+
+            showMessage(
+                "Verification code sent! Check your inbox and spam folder.",
+                "success"
+            );
+
+        } catch (error) {
+
+            console.error("Send verification error:", error);
+
+            showMessage(
+                error.message || "Could not send verification code."
+            );
+
+        } finally {
+
+            sendingCode = false;
+            resendButton.disabled = false;
+        }
+    }
+
+
+    // =====================================
+    // VERIFY SIX-DIGIT CODE
+    // =====================================
+
+    async function verifyEmail() {
+
+        if (!currentUser || verifyingCode) return;
+
+        const code = codeInput.value.trim();
+
+        if (!/^\d{6}$/.test(code)) {
+            showMessage("Please enter the complete six-digit code.");
+            codeInput.focus();
+            return;
+        }
+
+        verifyingCode = true;
+        verifyButton.disabled = true;
+        clearMessage();
+
+        try {
+
+            const token = await currentUser.getIdToken(true);
+
+            const response = await fetch(
+                `${EMAIL_API}/api/verify-code`,
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${token}`
+                    },
+
+                    body: JSON.stringify({ code })
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || "Email verification failed."
+                );
+            }
+
+            // Reload Firebase user to confirm Admin SDK update.
+            await currentUser.reload();
+
+            currentUser = auth.currentUser;
+
+            if (!currentUser || !currentUser.emailVerified) {
+                throw new Error(
+                    "Firebase has not confirmed email verification yet. Please try again."
+                );
+            }
+
+            // Update Shora's database flags for compatibility.
+            // Firebase Auth emailVerified remains the authoritative status.
+            await Promise.allSettled([
+                update(
+                    ref(db, `users/${currentUser.uid}`),
+                    { verified: true }
+                ),
+                update(
+                    ref(db, `shora-games/users/${currentUser.uid}`),
+                    { verified: true }
+                )
+            ]);
+
+            showMessage(
+                "Your email is verified! Redirecting to Shora Games...",
+                "success"
+            );
+
+            verificationArea.classList.add("hidden");
+            information.classList.add("hidden");
+
+            setTimeout(() => {
+                window.location.href = "dashboard.html";
+            }, 1800);
+
+        } catch (error) {
+
+            console.error("Verification error:", error);
+
+            showMessage(
+                error.message || "Verification failed. Please try again."
+            );
+
+        } finally {
+
+            verifyingCode = false;
+            verifyButton.disabled = false;
+        }
+    }
+
+
+    // =====================================
+    // AUTHENTICATION STATE
+    // =====================================
+
+    onAuthStateChanged(auth, async (user) => {
+
+        if (!user) {
+
+            emailElement.textContent = "No active account found.";
+
+            showMessage(
+                "Please sign in or create your Shora Games account first."
+            );
+
+            loginButton.classList.remove("hidden");
+            information.classList.add("hidden");
+
+            return;
+        }
+
+        currentUser = user;
+
+        await currentUser.reload();
+
+        currentUser = auth.currentUser;
+
+        emailElement.textContent = currentUser.email || "Unknown email";
+
+        if (currentUser.emailVerified) {
+
+            showMessage(
+                "Your email is already verified. Opening your dashboard...",
+                "success"
+            );
+
+            setTimeout(() => {
+                window.location.href = "dashboard.html";
+            }, 1200);
+
+            return;
+        }
+
+        verificationArea.classList.remove("hidden");
+
+        // Automatically request the first verification code.
+        await sendVerificationCode();
+    });
+
+
+    // =====================================
+    // BUTTON EVENTS
+    // =====================================
+
+    verifyButton.addEventListener("click", verifyEmail);
+
+    resendButton.addEventListener("click", sendVerificationCode);
+
+    codeInput.addEventListener("input", () => {
+        codeInput.value = codeInput.value.replace(/\D/g, "").slice(0, 6);
+    });
+
+    codeInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            verifyEmail();
+        }
+    });
+
+</script>
+
+</body>
+</html>
