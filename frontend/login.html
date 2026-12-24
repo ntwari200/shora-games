@@ -777,35 +777,117 @@
                 </div>
             </div>
 
-            <!-- FORGOT PASSWORD VIEW -->
-            <div id="forgot-view">
-                <button class="back-btn" onclick="hideForgot()"><i class="fas fa-arrow-left"></i> Back to Sign In</button>
-                <div class="forgot-title"><i class="fas fa-key"></i> Reset Password</div>
-                <div class="forgot-desc"><i class="fas fa-info-circle"></i> Enter your email address. We'll send you a password reset link.</div>
+           
+<!-- FORGOT PASSWORD VIEW -->
+<div id="forgot-view">
 
-                <div class="field">
-                    <label><i class="fas fa-envelope"></i> Email Address</label>
-                    <div class="input-wrap">
-                        <span class="input-icon"><i class="fas fa-at"></i></span>
-                        <input type="email" id="forgot-email" placeholder="you@gmail.com"/>
-                    </div>
-                    <span class="error-msg" id="forgot-email-err"><i class="fas fa-exclamation-circle"></i> Enter a valid email address</span>
-                </div>
+    <button class="back-btn" onclick="hideForgot()">
+        <i class="fas fa-arrow-left"></i> Back to Sign In
+    </button>
 
-                <button type="button" class="btn-cyber" id="btn-forgot" onclick="handleForgot()">
-                    <i class="fas fa-paper-plane"></i>
-                    <span class="btn-text">SEND RESET LINK</span>
-                    <div class="spinner"></div>
-                </button>
+    <div class="forgot-title">
+        <i class="fas fa-key"></i> Reset Password
+    </div>
 
-                <div class="success-msg" id="forgot-success">
-                    <div class="success-circle"><i class="fas fa-envelope"></i></div>
-                    <div style="font-family:'Orbitron',monospace;font-size:0.9rem;color:var(--success);">Email Sent!</div>
-                    <div style="font-size:0.8rem;color:var(--muted);">Check your inbox for the password reset link.</div>
-                </div>
+    <div class="forgot-desc" id="forgot-desc">
+        <i class="fas fa-info-circle"></i>
+        Enter your email address. We'll send you a six-digit reset code.
+    </div>
+
+    <!-- STEP 1: EMAIL -->
+    <div id="reset-step-email">
+
+        <div class="field">
+            <label><i class="fas fa-envelope"></i> Email Address</label>
+            <div class="input-wrap">
+                <span class="input-icon"><i class="fas fa-at"></i></span>
+                <input type="email" id="forgot-email" placeholder="you@gmail.com"/>
+            </div>
+            <span class="error-msg" id="forgot-email-err">
+                <i class="fas fa-exclamation-circle"></i>
+                Enter a valid email address
+            </span>
+        </div>
+
+        <button type="button" class="btn-cyber" id="btn-forgot" onclick="handleForgot()">
+            <i class="fas fa-paper-plane"></i>
+            <span class="btn-text">SEND RESET CODE</span>
+            <div class="spinner"></div>
+        </button>
+
+    </div>
+
+    <!-- STEP 2: VERIFICATION CODE -->
+    <div id="reset-step-code" style="display:none;">
+
+        <div class="field">
+            <label><i class="fas fa-shield-alt"></i> Six-Digit Code</label>
+            <div class="input-wrap">
+                <span class="input-icon"><i class="fas fa-lock"></i></span>
+                <input type="text" id="reset-code"
+                       placeholder="Enter 6-digit code"
+                       inputmode="numeric" maxlength="6"/>
             </div>
         </div>
+
+        <button type="button" class="btn-cyber" id="btn-verify-reset"
+                onclick="handleVerifyResetCode()">
+            <i class="fas fa-check-circle"></i>
+            <span class="btn-text">VERIFY CODE</span>
+            <div class="spinner"></div>
+        </button>
+
+        <button type="button" class="back-btn" onclick="resendResetCode()">
+            <i class="fas fa-redo"></i> Resend Code
+        </button>
+
     </div>
+
+    <!-- STEP 3: NEW PASSWORD -->
+    <div id="reset-step-password" style="display:none;">
+
+        <div class="field">
+            <label><i class="fas fa-lock"></i> New Password</label>
+            <div class="input-wrap">
+                <span class="input-icon"><i class="fas fa-key"></i></span>
+                <input type="password" id="reset-new-password"
+                       placeholder="Enter new password"/>
+            </div>
+        </div>
+
+        <div class="field">
+            <label><i class="fas fa-lock"></i> Confirm New Password</label>
+            <div class="input-wrap">
+                <span class="input-icon"><i class="fas fa-key"></i></span>
+                <input type="password" id="reset-confirm-password"
+                       placeholder="Confirm new password"/>
+            </div>
+        </div>
+
+        <button type="button" class="btn-cyber" id="btn-reset-password"
+                onclick="handleResetPassword()">
+            <i class="fas fa-save"></i>
+            <span class="btn-text">RESET PASSWORD</span>
+            <div class="spinner"></div>
+        </button>
+
+    </div>
+
+    <!-- SUCCESS -->
+    <div class="success-msg" id="forgot-success">
+        <div class="success-circle">
+            <i class="fas fa-check"></i>
+        </div>
+        <div style="font-family:'Orbitron',monospace;font-size:0.9rem;color:var(--success);">
+            Password Reset!
+        </div>
+        <div style="font-size:0.8rem;color:var(--muted);">
+            Your password has been changed successfully. You can now sign in.
+        </div>
+    </div>
+
+</div>
+
 
     <div id="toast" class="toast-cyber">
         <i class="fas fa-info-circle"></i>
