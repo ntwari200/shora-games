@@ -38,7 +38,13 @@ pool.on('error', (err) => {
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 app.use(cors({
-    origin: ['https://shora-frontend.onrender.com', 'http://localhost:3000']
+    origin: [
+        'https://shoragames.org',
+        'https://www.shoragames.org',
+        'http://localhost:3000'
+    ],
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
 app.use(express.json());
@@ -239,20 +245,34 @@ app.post('/api/send-verification', authenticateFirebase, async (req, res) => {
             message: 'Verification code sent successfully.'
         });
 
-    } catch (error) {
-        console.error('Verification email error:', error.message);
+    } } catch (error) {
 
-        return res.status(500).json({
-            success: false,
-            message: 'Unable to send verification email. Please try again.'
-        });
+    if (client && transactionStarted) {
+        await client.query('ROLLBACK').catch(() => {});
     }
+
+    console.error('Code verification error:', error.message);
+
+    return res.status(500).json({
+        success: false,
+        message: 'Unable to verify your email. Please try again.'
+    });
+
+} finally {
+
+    if (client) {
+        client.release();
+    }
+
+}
 });
 
 app.post('/api/verify-code', authenticateFirebase, async (req, res) => {
-    const client = await pool.connect();
+    let client;
+    let transactionStarted = false;
 
     try {
+        client = await pool.connect();
         const uid = req.firebaseUser.uid;
         const email = normalizeEmail(req.firebaseUser.email);
         const code = String(req.body.code || '').trim();
@@ -264,7 +284,8 @@ app.post('/api/verify-code', authenticateFirebase, async (req, res) => {
             });
         }
 
-        await client.query('BEGIN');
+     await client.query('BEGIN');
+transactionStarted = true;
 
         // Lock the newest unused registration code.
         const result = await client.query(
@@ -300,7 +321,7 @@ app.post('/api/verify-code', authenticateFirebase, async (req, res) => {
             );
 
             await client.query('COMMIT');
-
+transactionStarted = false;
             return res.status(400).json({
                 success: false,
                 message: 'Verification code expired. Request a new one.'
@@ -316,7 +337,7 @@ app.post('/api/verify-code', authenticateFirebase, async (req, res) => {
             );
 
             await client.query('COMMIT');
-
+transactionStarted = false;
             return res.status(429).json({
                 success: false,
                 message: 'Too many attempts. Request a new code.'
@@ -334,7 +355,7 @@ app.post('/api/verify-code', authenticateFirebase, async (req, res) => {
             );
 
             await client.query('COMMIT');
-
+transactionStarted = false;
             return res.status(400).json({
                 success: false,
                 message: 'Incorrect verification code.'
@@ -366,7 +387,7 @@ app.post('/api/verify-code', authenticateFirebase, async (req, res) => {
         );
 
         await client.query('COMMIT');
-
+transactionStarted = false;
         return res.json({
             success: true,
             message: 'Email verified successfully.'
