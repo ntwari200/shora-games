@@ -1029,76 +1029,128 @@
             clearErrors();
         };
 
-        // ============ REGISTER ============
-        window.handleRegister = async function() {
-            clearErrors();
+      
+// ============ REGISTER ============
+window.handleRegister = async function() {
+    clearErrors();
 
-            const phone = document.getElementById('reg-phone').value.trim();
-            const fullPhone = '+250' + phone;
-            const email = document.getElementById('reg-email').value.trim();
-            const username = document.getElementById('reg-username').value.trim();
-            const pass = document.getElementById('reg-pass').value;
-            const confirm = document.getElementById('reg-confirm').value;
+    const phone = document.getElementById('reg-phone').value.trim();
+    const fullPhone = '+250' + phone;
+    const email = document.getElementById('reg-email').value.trim();
+    const username = document.getElementById('reg-username').value.trim();
+    const pass = document.getElementById('reg-pass').value;
+    const confirm = document.getElementById('reg-confirm').value;
 
-            let valid = true;
-            if (!validatePhone(phone)) { showError('reg-phone', 'reg-phone-err');
-                valid = false; }
-            if (!validateEmail(email)) { showError('reg-email', 'reg-email-err');
-                valid = false; }
-            if (!username) { showError('reg-username', 'reg-username-err');
-                valid = false; }
-            if (pass.length < 6) { showError('reg-pass', 'reg-pass-err');
-                valid = false; }
-            if (pass !== confirm) { showError('reg-confirm', 'reg-confirm-err');
-                valid = false; }
-            if (!valid) return;
+    let valid = true;
 
-            setLoading('btn-register', true);
-            showLoading(true);
+    if (!validatePhone(phone)) {
+        showError('reg-phone', 'reg-phone-err');
+        valid = false;
+    }
 
-            try {
-                const userCred = await createUserWithEmailAndPassword(auth, email, pass);
-                const user = userCred.user;
+    if (!validateEmail(email)) {
+        showError('reg-email', 'reg-email-err');
+        valid = false;
+    }
 
-                const userData = {
-                    username: username,
-                    email: email,
-                    phone: fullPhone,
-                    verified: true,
-                    balance: 0,
-                    totalWinnings: 0,
-                    gamesPlayed: 0,
-                    createdAt: new Date().toISOString(),
-                    status: 'active'
-                };
+    if (!username) {
+        showError('reg-username', 'reg-username-err');
+        valid = false;
+    }
 
-                await set(ref(db, `users/${user.uid}`), userData);
-                await set(ref(db, `shora-games/users/${user.uid}`), userData);
+    if (pass.length < 6) {
+        showError('reg-pass', 'reg-pass-err');
+        valid = false;
+    }
 
-                localStorage.setItem('shora_user', JSON.stringify({
-                    uid: user.uid,
-                    username: username,
-                    email: email,
-                    phone: fullPhone,
-                    balance: 0
-                }));
+    if (pass !== confirm) {
+        showError('reg-confirm', 'reg-confirm-err');
+        valid = false;
+    }
 
-                showToast('✅ Account created successfully!', false);
+    if (!valid) return;
 
-                document.getElementById('reg-phone').value = '';
-                document.getElementById('reg-email').value = '';
-                document.getElementById('reg-username').value = '';
-                document.getElementById('reg-pass').value = '';
-                document.getElementById('reg-confirm').value = '';
+    setLoading('btn-register', true);
+    showLoading(true);
 
-                setLoading('btn-register', false);
-                showLoading(false);
+    try {
+        // 1. Create Firebase account
+        const userCred = await createUserWithEmailAndPassword(
+            auth,
+            email,
+            pass
+        );
 
-                setTimeout(() => {
-                    window.location.href = 'dashboard.html';
-                }, 1500);
+        const user = userCred.user;
 
-            } catch (err) {
+        // 2. Save account as NOT VERIFIED
+        const userData = {
+            username: username,
+            email: email,
+            phone: fullPhone,
+            verified: false,
+            balance: 0,
+            totalWinnings: 0,
+            gamesPlayed: 0,
+            createdAt: new Date().toISOString(),
+            status: 'active'
+        };
+
+        // 3. Save to both existing Firebase database paths
+        await set(ref(db, `users/${user.uid}`), userData);
+
+        await set(ref(db, `shora-games/users/${user.uid}`), userData);
+
+        // 4. Save basic account information locally
+        localStorage.setItem('shora_user', JSON.stringify({
+            uid: user.uid,
+            username: username,
+            email: email,
+            phone: fullPhone,
+            balance: 0,
+            verified: false
+        }));
+
+        // 5. Clear registration fields
+        document.getElementById('reg-phone').value = '';
+        document.getElementById('reg-email').value = '';
+        document.getElementById('reg-username').value = '';
+        document.getElementById('reg-pass').value = '';
+        document.getElementById('reg-confirm').value = '';
+
+        // 6. Inform user and open verification page
+        showToast(
+            'Account created! Please verify your email.',
+            false
+        );
+
+        setTimeout(() => {
+            window.location.href = 'verify-email.html';
+        }, 1000);
+
+    } catch (err) {
+        console.error('Registration error:', err);
+
+        let errorMsg = err.message;
+
+        if (err.code === 'auth/email-already-in-use') {
+            errorMsg = 'Email already registered. Please login instead.';
+        } else if (err.code === 'auth/invalid-email') {
+            errorMsg = 'Please enter a valid email address.';
+        } else if (err.code === 'auth/weak-password') {
+            errorMsg = 'Password should be at least 6 characters.';
+        } else if (err.code === 'auth/network-request-failed') {
+            errorMsg = 'Network error. Please check your internet connection.';
+        }
+
+        showToast(errorMsg, true);
+
+    } finally {
+        setLoading('btn-register', false);
+        showLoading(false);
+    }
+};
+catch (err) {
                 let errorMsg = err.message;
                 if (err.code === 'auth/email-already-in-use') {
                     errorMsg = 'Email already registered. Please login instead.';
