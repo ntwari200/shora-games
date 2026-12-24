@@ -771,18 +771,35 @@
         // AUTH STATE
         // ========================================
 
-        onAuthStateChanged(auth, async (user) => {
-            if (user) {
-                currentUser = user;
-                await loadUserData(user.uid);
-                updateUI();
-                startBalanceAnimation();
-                checkMaintenanceMode();
-                loadAdvertisementImage(); // ✅ Load ad image
-            } else {
-                window.location.href = 'login.html';
-            }
-        });
+     
+onAuthStateChanged(auth, async (user) => {
+    if (user) {
+        // Check Firebase email verification status
+        await user.reload();
+
+        if (!user.emailVerified) {
+            console.warn('Email not verified. Access denied.');
+
+            await signOut(auth);
+
+            window.location.href = 'verify-email.html';
+            return;
+        }
+
+        // Verified users can access the dashboard
+        currentUser = user;
+
+        await loadUserData(user.uid);
+        updateUI();
+        startBalanceAnimation();
+        checkMaintenanceMode();
+        loadAdvertisementImage();
+
+    } else {
+        window.location.href = 'login.html';
+    }
+});
+
 
         // ========================================
         // LOAD USER DATA FROM FIREBASE
