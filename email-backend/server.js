@@ -134,98 +134,123 @@ app.get('/api/health', async (req, res) => {
         });
     }
 });
-app.post('/api/send-verification', async (req, res) => {
-    const { email, username, code } = req.body;
 
-    if (!email || !username || !code) {
-        return res.status(400).json({ error: 'Email, username, and code are required' });
-    }
-
+app.post('/api/send-verification', authenticateFirebase, async (req, res) => {
     try {
-        const { data, error } = await resend.emails.send({
-            from: process.env.FROM_EMAIL || 'Shora Games <noreply@shoragames.org>',
+        const uid = req.firebaseUser.uid;
+        const email = normalizeEmail(req.firebaseUser.email);
+        const username = escapeHtml(req.body.username || 'Player');
+
+        if (!email || req.firebaseUser.email_verified) {
+            return res.status(400).json({
+                success: false,
+                message: 'A valid, unverified Firebase email account is required.'
+            });
+        }
+
+        // Confirm the email belongs to this Firebase account.
+        const firebaseUser = await admin.auth().getUser(uid);
+
+        if (
+            !firebaseUser.email ||
+            normalizeEmail(firebaseUser.email) !== email ||
+            firebaseUser.emailVerified
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: 'This account cannot request verification.'
+            });
+        }
+
+        // Limit code requests to one every 60 seconds.
+        const recentRequest = await pool.query(
+            `SELECT id FROM email_verification_codes
+             WHERE email = $1
+             AND purpose = 'registration'
+             AND created_at > NOW() - INTERVAL '60 seconds'
+             ORDER BY created_at DESC
+             LIMIT 1`,
+            [email]
+        );
+
+        if (recentRequest.rowCount > 0) {
+            return res.status(429).json({
+                success: false,
+                message: 'Please wait 60 seconds before requesting another code.'
+            });
+        }
+
+        // Invalidate previous unused registration codes.
+        await pool.query(
+            `UPDATE email_verification_codes
+             SET used = TRUE
+             WHERE email = $1
+             AND purpose = 'registration'
+             AND used = FALSE`,
+            [email]
+        );
+
+        // Generate and hash a new code.
+        const code = generateVerificationCode();
+        const codeHash = await hashCode(code);
+
+        await pool.query(
+            `INSERT INTO email_verification_codes
+             (email, firebase_uid, code_hash, purpose, expires_at)
+             VALUES ($1, $2, $3, 'registration', NOW() + INTERVAL '15 minutes')`,
+            [email, uid, codeHash]
+        );
+
+        // Deliver the code through Resend.
+        const { error } = await resend.emails.send({
+            from: process.env.FROM_EMAIL,
             to: [email],
             subject: '🎮 Verify your Shora Games account',
             html: `
-                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #0b0f17; color: #ffffff; padding: 40px; border-radius: 16px; border: 1px solid #00BFFF;">
-                    <div style="text-align: center; margin-bottom: 30px;">
-                        <h1 style="color: #00BFFF; font-size: 28px;">🎮 SHORA GAMES</h1>
-                        <p style="color: #94A3B8;">Play · Compete · Win</p>
+                <div style="font-family:Arial;background:#0b0f17;color:white;padding:35px;border-radius:15px;max-width:550px;margin:auto">
+                    <h1 style="color:#00BFFF;text-align:center">🎮 SHORA GAMES</h1>
+                    <h2>Welcome, ${username}!</h2>
+                    <p>Enter this verification code on Shora Games:</p>
+                    <div style="background:#14202e;padding:25px;text-align:center;border-radius:12px">
+                        <strong style="font-size:36px;letter-spacing:8px;color:#00BFFF">${code}</strong>
                     </div>
-
-                    <h2 style="color: #00BFFF;">Welcome, ${username}! 👋</h2>
-                    <p style="color: #EAF4FF; line-height: 1.6;">Thank you for joining Shora Games! Please verify your email address to start competing.</p>
-
-                    <div style="background: rgba(0, 191, 255, 0.1); border: 1px solid rgba(0, 191, 255, 0.3); border-radius: 12px; padding: 20px; margin: 30px 0; text-align: center;">
-                        <p style="font-size: 14px; color: #94A3B8; margin-bottom: 10px;">Your verification code</p>
-                        <div style="font-size: 36px; font-weight: 900; color: #00BFFF; letter-spacing: 8px;">${code}</div>
-                    </div>
-
-                    <p style="color: #94A3B8; font-size: 14px;">Enter this code on the website to verify your email.</p>
-                    <p style="color: #94A3B8; font-size: 12px; margin-top: 20px;">This code expires in 15 minutes.</p>
-
-                    <div style="border-top: 1px solid rgba(0, 191, 255, 0.2); margin-top: 30px; padding-top: 20px; text-align: center;">
-                        <p style="color: #666; font-size: 12px;">If you didn't create an account, you can ignore this email.</p>
-                        <p style="color: #666; font-size: 12px;">© 2026 Shora Games</p>
-                    </div>
+                    <p>This code expires in 15 minutes.</p>
+                    <p>If you did not create an account, ignore this email.</p>
                 </div>
-            `,
+            `
         });
 
-        if (error) throw error;
+        if (error) {
+            // Invalidate the code if delivery fails.
+            await pool.query(
+                `UPDATE email_verification_codes
+                 SET used = TRUE
+                 WHERE email = $1
+                 AND purpose = 'registration'
+                 AND used = FALSE`,
+                [email]
+            );
 
-        res.json({ success: true, message: 'Verification email sent!' });
+            throw error;
+        }
+
+        return res.json({
+            success: true,
+            message: 'Verification code sent successfully.'
+        });
+
     } catch (error) {
-        res.status(500).json({ success: false, error: error.message });
+        console.error('Verification email error:', error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Unable to send verification email. Please try again.'
+        });
     }
 });
 
-app.post('/api/send-password-reset', async (req, res) => {
-    const { email, username, resetLink } = req.body;
 
-    if (!email || !username || !resetLink) {
-        return res.status(400).json({ error: 'Email, username, and reset link are required' });
-    }
 
-    try {
-        const { data, error } = await resend.emails.send({
-            from: process.env.FROM_EMAIL || 'Shora Games <noreply@shora-games.com>',
-            to: [email],
-            subject: '🔐 Reset your Shora Games password',
-            html: `
-                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #0b0f17; color: #ffffff; padding: 40px; border-radius: 16px; border: 1px solid #00BFFF;">
-                    <div style="text-align: center; margin-bottom: 30px;">
-                        <h1 style="color: #00BFFF; font-size: 28px;">🔐 SHORA GAMES</h1>
-                    </div>
-
-                    <h2 style="color: #00BFFF;">Password Reset Request</h2>
-                    <p style="color: #EAF4FF; line-height: 1.6;">Hello ${username},</p>
-                    <p style="color: #EAF4FF; line-height: 1.6;">We received a request to reset your Shora Games password.</p>
-
-                    <div style="text-align: center; margin: 30px 0;">
-                        <a href="${resetLink}" style="background: linear-gradient(135deg, #00BFFF, #0088CC); color: #000; padding: 14px 32px; border-radius: 40px; text-decoration: none; font-weight: 700; display: inline-block;">Reset Password</a>
-                    </div>
-
-                    <p style="color: #94A3B8; font-size: 14px;">Or copy this link into your browser:</p>
-                    <p style="color: #00BFFF; font-size: 12px; word-break: break-all; background: rgba(0,0,0,0.3); padding: 12px; border-radius: 8px;">${resetLink}</p>
-
-                    <p style="color: #94A3B8; font-size: 12px; margin-top: 20px;">This link expires in 1 hour.</p>
-
-                    <div style="border-top: 1px solid rgba(0, 191, 255, 0.2); margin-top: 30px; padding-top: 20px; text-align: center;">
-                        <p style="color: #666; font-size: 12px;">If you didn't request this, you can ignore this email.</p>
-                        <p style="color: #666; font-size: 12px;">© 2026 Shora Games</p>
-                    </div>
-                </div>
-            `,
-        });
-
-        if (error) throw error;
-
-        res.json({ success: true, message: 'Password reset email sent!' });
-    } catch (error) {
-        res.status(500).json({ success: false, error: error.message });
-    }
-});
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
