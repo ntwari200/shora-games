@@ -640,36 +640,99 @@
                 <i class="fas fa-key"></i> Reset Password
             </div>
 
-            <div class="forgot-desc">
-                Enter your account email address. Firebase will send you a secure password-reset link.
+            <div class="forgot-desc" id="forgot-description">
+                Enter your account email address. Shora will send you a six-digit password-reset code.
             </div>
 
-            <div id="forgot-form">
-
+            <!-- STEP 1: REQUEST CODE -->
+            <div id="reset-step-email">
                 <div class="field">
                     <label><i class="fas fa-envelope"></i> Email Address</label>
                     <div class="input-wrap">
                         <span class="input-icon"><i class="fas fa-at"></i></span>
-                        <input type="email" id="forgot-email" placeholder="you@gmail.com">
+                        <input type="email" id="forgot-email" placeholder="you@gmail.com"
+                               autocomplete="email" maxlength="254">
                     </div>
                     <span class="error-msg" id="forgot-email-err">Enter a valid email address.</span>
                 </div>
 
                 <button type="button" class="btn-cyber" id="btn-forgot" onclick="handleForgot()">
                     <i class="fas fa-paper-plane"></i>
-                    <span class="btn-text">SEND RESET LINK</span>
+                    <span class="btn-text">SEND RESET CODE</span>
+                    <div class="spinner"></div>
+                </button>
+            </div>
+
+            <!-- STEP 2: VERIFY SIX-DIGIT CODE -->
+            <div id="reset-step-code" style="display:none">
+                <p style="font-size:.82rem;color:var(--muted);line-height:1.6;margin-bottom:14px">
+                    Enter the six-digit code sent to your email address.
+                </p>
+
+                <div class="field">
+                    <label><i class="fas fa-shield-alt"></i> Six-Digit Code</label>
+                    <div class="input-wrap">
+                        <span class="input-icon"><i class="fas fa-key"></i></span>
+                        <input type="text" id="reset-code" placeholder="000000"
+                               inputmode="numeric" autocomplete="one-time-code"
+                               maxlength="6" pattern="[0-9]{6}">
+                    </div>
+                    <span class="error-msg" id="reset-code-err">Enter the six-digit code from your email.</span>
+                </div>
+
+                <button type="button" class="btn-cyber" id="btn-verify-reset" onclick="handleVerifyResetCode()">
+                    <i class="fas fa-check-circle"></i>
+                    <span class="btn-text">VERIFY CODE</span>
                     <div class="spinner"></div>
                 </button>
 
+                <button type="button" class="back-btn" id="btn-resend-reset"
+                        onclick="resendResetCode()" style="margin-top:16px">
+                    Didn't receive a code? Resend code
+                </button>
             </div>
 
+            <!-- STEP 3: SET NEW PASSWORD -->
+            <div id="reset-step-password" style="display:none">
+                <p style="font-size:.82rem;color:var(--muted);line-height:1.6;margin-bottom:14px">
+                    Your code is verified. Create a new password for your Shora Games account.
+                </p>
+
+                <div class="field">
+                    <label><i class="fas fa-lock"></i> New Password</label>
+                    <div class="input-wrap">
+                        <span class="input-icon"><i class="fas fa-lock"></i></span>
+                        <input type="password" id="reset-new-password"
+                               placeholder="At least 8 characters" autocomplete="new-password">
+                    </div>
+                    <span class="error-msg" id="reset-password-err">Use at least 8 characters.</span>
+                </div>
+
+                <div class="field">
+                    <label><i class="fas fa-lock"></i> Confirm New Password</label>
+                    <div class="input-wrap">
+                        <span class="input-icon"><i class="fas fa-lock"></i></span>
+                        <input type="password" id="reset-confirm-password"
+                               placeholder="Repeat your new password" autocomplete="new-password">
+                    </div>
+                    <span class="error-msg" id="reset-confirm-password-err">Passwords do not match.</span>
+                </div>
+
+                <button type="button" class="btn-cyber" id="btn-reset-password" onclick="handleResetPassword()">
+                    <i class="fas fa-save"></i>
+                    <span class="btn-text">UPDATE PASSWORD</span>
+                    <div class="spinner"></div>
+                </button>
+            </div>
+
+            <!-- STEP 4: SUCCESS -->
             <div class="success-msg" id="forgot-success">
                 <div class="success-circle"><i class="fas fa-check"></i></div>
-                <strong style="color:var(--success)">Check Your Email</strong>
+                <strong style="color:var(--success)">Password Changed</strong>
                 <p style="font-size:.8rem;color:var(--muted);line-height:1.6">
-                    If an account exists for that email, a password-reset link will be sent. Check your inbox and spam folder.
+                    Your password has been updated successfully. You can now sign in with your new password.
                 </p>
-                <button class="btn-cyber" onclick="hideForgot()">RETURN TO SIGN IN</button>
+                <button type="button" class="btn-cyber" onclick="hideForgot()">RETURN TO SIGN IN</button>
             </div>
 
         </div>
@@ -693,7 +756,6 @@
         getAuth,
         createUserWithEmailAndPassword,
         signInWithEmailAndPassword,
-        sendPasswordResetEmail,
         GoogleAuthProvider,
         signInWithPopup,
         onAuthStateChanged
@@ -1269,8 +1331,55 @@
 
 
     // =========================================
-    // FORGOT PASSWORD
+    // FORGOT PASSWORD — SIX-DIGIT CODE FLOW
     // =========================================
+
+    const SHORA_EMAIL_API = 'https://shora-email-backend.onrender.com';
+    let shoraResetEmail = '';
+    let shoraResetToken = '';
+
+    async function resetApiRequest(endpoint, payload) {
+        const response = await fetch(`${SHORA_EMAIL_API}${endpoint}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        let result;
+        try {
+            result = await response.json();
+        } catch {
+            throw new Error('The email service returned an invalid response. Please try again.');
+        }
+
+        if (!response.ok || result.success === false) {
+            throw new Error(result.message || 'The request could not be completed.');
+        }
+
+        return result;
+    }
+
+    function showResetStep(step) {
+        document.getElementById('reset-step-email').style.display =
+            step === 'email' ? 'block' : 'none';
+        document.getElementById('reset-step-code').style.display =
+            step === 'code' ? 'block' : 'none';
+        document.getElementById('reset-step-password').style.display =
+            step === 'password' ? 'block' : 'none';
+        document.getElementById('forgot-success').classList.toggle(
+            'show',
+            step === 'success'
+        );
+
+        const descriptions = {
+            email: 'Enter your account email address. Shora will send you a six-digit password-reset code.',
+            code: 'Check your inbox and enter the six-digit password-reset code.',
+            password: 'Create a new password for your Shora Games account.',
+            success: 'Your password has been changed.'
+        };
+        document.getElementById('forgot-description').textContent =
+            descriptions[step] || descriptions.email;
+    }
 
     window.handleForgot = async function() {
         clearErrors();
@@ -1287,32 +1396,161 @@
         showLoading(true);
 
         try {
-            // Firebase sends the official secure password-reset link.
-            await sendPasswordResetEmail(auth, email);
+            const result = await resetApiRequest(
+                '/api/send-password-reset-code',
+                { email }
+            );
 
-            document.getElementById('forgot-form').style.display = 'none';
-            document.getElementById('forgot-success').classList.add('show');
+            shoraResetEmail = email;
+            shoraResetToken = '';
+            document.getElementById('reset-code').value = '';
+            showResetStep('code');
 
-            showToast('Password-reset instructions sent if the account exists.');
+            // The backend intentionally gives the same response for eligible
+            // and ineligible accounts to avoid revealing registered emails.
+            showToast(result.message || 'If the account is eligible, a reset code has been sent.');
 
         } catch (error) {
-            console.error('Password reset error:', error);
-
-            // Avoid exposing whether an email is registered.
-            if (
-                error.code === 'auth/user-not-found' ||
-                error.code === 'auth/invalid-email'
-            ) {
-                document.getElementById('forgot-form').style.display = 'none';
-                document.getElementById('forgot-success').classList.add('show');
-
-                showToast('If the account exists, reset instructions will be sent.');
-            } else {
-                showToast(friendlyAuthError(error), true);
-            }
-
+            console.error('Password reset code request failed:', error);
+            showToast(error.message || 'Could not request a reset code.', true);
         } finally {
             setLoading('btn-forgot', false);
+            showLoading(false);
+        }
+    };
+
+    window.handleVerifyResetCode = async function() {
+        clearErrors();
+
+        const code = document.getElementById('reset-code')
+            .value.trim();
+
+        if (!/^\d{6}$/.test(code)) {
+            showError('reset-code', 'reset-code-err');
+            return;
+        }
+
+        if (!shoraResetEmail) {
+            showToast('Please start the password-reset process again.', true);
+            showResetStep('email');
+            return;
+        }
+
+        setLoading('btn-verify-reset', true);
+        showLoading(true);
+
+        try {
+            const result = await resetApiRequest(
+                '/api/verify-password-reset-code',
+                { email: shoraResetEmail, code }
+            );
+
+            if (!result.resetToken ||
+                !/^[a-f0-9]{64}$/i.test(result.resetToken)) {
+                throw new Error('The server did not return a valid reset session. Please request a new code.');
+            }
+
+            shoraResetToken = result.resetToken;
+            document.getElementById('reset-new-password').value = '';
+            document.getElementById('reset-confirm-password').value = '';
+            showResetStep('password');
+            showToast('Code verified. Choose your new password.');
+
+        } catch (error) {
+            console.error('Reset code verification failed:', error);
+            showToast(error.message || 'Could not verify the code.', true);
+        } finally {
+            setLoading('btn-verify-reset', false);
+            showLoading(false);
+        }
+    };
+
+    window.resendResetCode = async function() {
+        clearErrors();
+
+        if (!shoraResetEmail) {
+            showToast('Please enter your email address again.', true);
+            showResetStep('email');
+            return;
+        }
+
+        const button = document.getElementById('btn-resend-reset');
+        button.disabled = true;
+        showLoading(true);
+
+        try {
+            const result = await resetApiRequest(
+                '/api/send-password-reset-code',
+                { email: shoraResetEmail }
+            );
+
+            // A new request invalidates the previous reset code/token when
+            // the backend successfully sends a replacement.
+            shoraResetToken = '';
+            document.getElementById('reset-code').value = '';
+            showToast(result.message || 'If the account is eligible, a new code has been sent.');
+
+        } catch (error) {
+            console.error('Resending reset code failed:', error);
+            showToast(error.message || 'Could not resend the code.', true);
+        } finally {
+            button.disabled = false;
+            showLoading(false);
+        }
+    };
+
+    window.handleResetPassword = async function() {
+        clearErrors();
+
+        const password = document.getElementById('reset-new-password').value;
+        const confirmation = document.getElementById('reset-confirm-password').value;
+
+        let valid = true;
+
+        if (password.length < 8 || password.length > 128) {
+            showError('reset-new-password', 'reset-password-err');
+            valid = false;
+        }
+
+        if (password !== confirmation) {
+            showError('reset-confirm-password', 'reset-confirm-password-err');
+            valid = false;
+        }
+
+        if (!valid) return;
+
+        if (!shoraResetToken) {
+            showToast('Your reset session is missing or expired. Request a new code.', true);
+            showResetStep('email');
+            return;
+        }
+
+        setLoading('btn-reset-password', true);
+        showLoading(true);
+
+        try {
+            const result = await resetApiRequest(
+                '/api/reset-password',
+                {
+                    resetToken: shoraResetToken,
+                    newPassword: password
+                }
+            );
+
+            shoraResetToken = '';
+            showResetStep('success');
+            showToast(result.message || 'Your password has been changed successfully.');
+
+        } catch (error) {
+            console.error('Password update failed:', error);
+            showToast(error.message || 'Could not update your password.', true);
+
+            if (/expired|invalid|session/i.test(error.message || '')) {
+                shoraResetToken = '';
+                showResetStep('email');
+            }
+        } finally {
+            setLoading('btn-reset-password', false);
             showLoading(false);
         }
     };
@@ -1327,6 +1565,15 @@
 
         document.getElementById('main-view').style.display = 'none';
         document.getElementById('forgot-view').classList.add('active');
+
+        shoraResetEmail = '';
+        shoraResetToken = '';
+        document.getElementById('forgot-email').value = '';
+        document.getElementById('reset-code').value = '';
+        document.getElementById('reset-new-password').value = '';
+        document.getElementById('reset-confirm-password').value = '';
+
+        showResetStep('email');
         clearErrors();
     };
 
@@ -1334,12 +1581,18 @@
         document.getElementById('main-view').style.display = '';
         document.getElementById('forgot-view').classList.remove('active');
 
+        shoraResetEmail = '';
+        shoraResetToken = '';
+
         document.getElementById('forgot-email').value = '';
+        document.getElementById('reset-code').value = '';
+        document.getElementById('reset-new-password').value = '';
+        document.getElementById('reset-confirm-password').value = '';
 
-        document.getElementById('forgot-form').style.display = '';
-        document.getElementById('forgot-success').classList.remove('show');
-
+        showResetStep('email');
         setLoading('btn-forgot', false);
+        setLoading('btn-verify-reset', false);
+        setLoading('btn-reset-password', false);
         clearErrors();
     };
 
