@@ -1,4 +1,3 @@
-
 const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
@@ -39,7 +38,7 @@ admin.initializeApp({
     credential: admin.credential.cert(serviceAccount)
 });
 
-console.log('✅ Firebase Admin connected successfully');
+console.log('Firebase Admin connected successfully');
 
 // ========================================
 // APPLICATION INITIALIZATION
@@ -51,7 +50,9 @@ app.use(cors({
     origin: [
         'https://shoragames.org',
         'https://www.shoragames.org',
-        'http://localhost:3000'
+        'https://shora-frontend.onrender.com',
+        'http://localhost:3000',
+        'http://127.0.0.1:5500'
     ],
     methods: ['GET', 'POST', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization']
@@ -73,6 +74,55 @@ const pool = new Pool({
 pool.on('error', (error) => {
     console.error('Unexpected Neon database error:', error.message);
 });
+
+// ========================================
+// DATABASE SCHEMA / MIGRATION
+// ========================================
+
+async function ensureEmailCodeSchema() {
+    await pool.query(`
+        CREATE TABLE IF NOT EXISTS email_verification_codes (
+            id BIGSERIAL PRIMARY KEY,
+            email TEXT NOT NULL,
+            firebase_uid TEXT,
+            code_hash TEXT NOT NULL,
+            purpose TEXT NOT NULL,
+            expires_at TIMESTAMPTZ NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            used BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            reset_token_hash TEXT,
+            reset_token_expires_at TIMESTAMPTZ,
+            reset_completed_at TIMESTAMPTZ
+        )
+    `);
+
+    await pool.query(`
+        ALTER TABLE email_verification_codes
+            ADD COLUMN IF NOT EXISTS email TEXT,
+            ADD COLUMN IF NOT EXISTS firebase_uid TEXT,
+            ADD COLUMN IF NOT EXISTS code_hash TEXT,
+            ADD COLUMN IF NOT EXISTS purpose TEXT,
+            ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ,
+            ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS used BOOLEAN NOT NULL DEFAULT FALSE,
+            ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            ADD COLUMN IF NOT EXISTS reset_token_hash TEXT,
+            ADD COLUMN IF NOT EXISTS reset_token_expires_at TIMESTAMPTZ,
+            ADD COLUMN IF NOT EXISTS reset_completed_at TIMESTAMPTZ
+    `);
+
+    await pool.query(`
+        CREATE INDEX IF NOT EXISTS idx_email_codes_lookup
+        ON email_verification_codes (email, purpose, created_at DESC)
+    `);
+
+    await pool.query(`
+        CREATE INDEX IF NOT EXISTS idx_email_codes_reset_token
+        ON email_verification_codes (reset_token_hash)
+        WHERE reset_token_hash IS NOT NULL
+    `);
+}
 
 // ========================================
 // RESEND EMAIL SERVICE
@@ -169,7 +219,6 @@ async function authenticateFirebase(req, res, next) {
 // ========================================
 
 async function sendCodeEmail(email, code, purpose, username = 'Player') {
-
     const registration = purpose === 'registration';
 
     const subject = registration
@@ -190,7 +239,6 @@ async function sendCodeEmail(email, code, purpose, username = 'Player') {
         subject,
         html: `
             <div style="font-family:Arial;background:#0b0f17;color:white;padding:35px;border-radius:15px;max-width:550px;margin:auto">
-
                 <h1 style="color:#00BFFF;text-align:center">
                     🎮 SHORA GAMES
                 </h1>
@@ -216,7 +264,6 @@ async function sendCodeEmail(email, code, purpose, username = 'Player') {
                 <p style="color:#999;font-size:12px">
                     Shora Games Security Team
                 </p>
-
             </div>
         `
     });
@@ -281,7 +328,7 @@ app.post('/api/send-verification', authenticateFirebase, async (req, res) => {
             });
         }
 
-        // 60-second email request limit.
+        // Limit verification email requests to one every 60 seconds.
         const recentRequest = await pool.query(
             `SELECT id
              FROM email_verification_codes
@@ -303,7 +350,6 @@ app.post('/api/send-verification', authenticateFirebase, async (req, res) => {
         const code = generateVerificationCode();
         const codeHash = await hashCode(code);
 
-        // Save the new code.
         const inserted = await pool.query(
             `INSERT INTO email_verification_codes
              (email, firebase_uid, code_hash, purpose, expires_at)
@@ -329,7 +375,7 @@ app.post('/api/send-verification', authenticateFirebase, async (req, res) => {
             throw emailError;
         }
 
-        // Invalidate older codes only after successful delivery.
+        // Invalidate previous registration codes after successful delivery.
         await pool.query(
             `UPDATE email_verification_codes
              SET used = TRUE
@@ -360,7 +406,6 @@ app.post('/api/send-verification', authenticateFirebase, async (req, res) => {
 // ========================================
 
 app.post('/api/verify-code', authenticateFirebase, async (req, res) => {
-
     let client;
     let transactionStarted = false;
 
@@ -466,7 +511,6 @@ app.post('/api/verify-code', authenticateFirebase, async (req, res) => {
             });
         }
 
-        // Confirm the current Firebase account.
         const firebaseUser = await admin.auth().getUser(uid);
 
         if (
@@ -477,7 +521,7 @@ app.post('/api/verify-code', authenticateFirebase, async (req, res) => {
             throw new Error('Firebase account email mismatch or disabled account.');
         }
 
-        // Update actual Firebase verification status.
+        // Update the actual Firebase email verification status.
         if (!firebaseUser.emailVerified) {
             await admin.auth().updateUser(uid, {
                 emailVerified: true
@@ -500,7 +544,6 @@ app.post('/api/verify-code', authenticateFirebase, async (req, res) => {
         });
 
     } catch (error) {
-
         if (client && transactionStarted) {
             await client.query('ROLLBACK').catch(() => {});
             transactionStarted = false;
@@ -537,7 +580,7 @@ app.post('/api/send-password-reset-code', async (req, res) => {
 
         const genericMessage = genericResetMessage();
 
-        // Check request limit.
+        // Limit reset requests to one every 60 seconds per email.
         const recentRequest = await pool.query(
             `SELECT id
              FROM email_verification_codes
@@ -552,11 +595,13 @@ app.post('/api/send-password-reset-code', async (req, res) => {
         if (recentRequest.rowCount > 0) {
             return res.json({
                 success: true,
-                message: genericMessage
+                cooldown: true,
+                retryAfterSeconds: 60,
+                message: 'Please wait 60 seconds before requesting another reset code.'
             });
         }
 
-        // Find Firebase account.
+        // Find the Firebase account.
         let firebaseUser;
 
         try {
@@ -573,6 +618,7 @@ app.post('/api/send-password-reset-code', async (req, res) => {
             throw error;
         }
 
+        // Only accounts with an email/password provider can reset this way.
         const hasPasswordProvider = firebaseUser.providerData.some(
             provider => provider.providerId === 'password'
         );
@@ -612,7 +658,7 @@ app.post('/api/send-password-reset-code', async (req, res) => {
             throw emailError;
         }
 
-        // Invalidate older codes after successful delivery.
+        // Invalidate older codes and tokens after successful delivery.
         await pool.query(
             `UPDATE email_verification_codes
              SET used = TRUE,
@@ -645,7 +691,6 @@ app.post('/api/send-password-reset-code', async (req, res) => {
 // ========================================
 
 app.post('/api/verify-password-reset-code', async (req, res) => {
-
     let client;
     let transactionStarted = false;
 
@@ -673,8 +718,7 @@ app.post('/api/verify-password-reset-code', async (req, res) => {
         transactionStarted = true;
 
         const result = await client.query(
-            `SELECT id, firebase_uid, code_hash, expires_at,
-                    attempts
+            `SELECT id, firebase_uid, code_hash, expires_at, attempts
              FROM email_verification_codes
              WHERE email = $1
              AND purpose = 'password_reset'
@@ -764,7 +808,7 @@ app.post('/api/verify-password-reset-code', async (req, res) => {
             throw new Error('Password reset account validation failed.');
         }
 
-        // Create a separate, random, one-time reset token.
+        // Create a random, one-time reset token.
         const resetToken = generateResetToken();
         const resetTokenHash = hashResetToken(resetToken);
 
@@ -788,7 +832,6 @@ app.post('/api/verify-password-reset-code', async (req, res) => {
         });
 
     } catch (error) {
-
         if (client && transactionStarted) {
             await client.query('ROLLBACK').catch(() => {});
             transactionStarted = false;
@@ -813,7 +856,6 @@ app.post('/api/verify-password-reset-code', async (req, res) => {
 // ========================================
 
 app.post('/api/reset-password', async (req, res) => {
-
     let client;
     let transactionStarted = false;
 
@@ -828,8 +870,7 @@ app.post('/api/reset-password', async (req, res) => {
             });
         }
 
-        // Firebase requires at least 6 characters.
-        // Shora uses a minimum of 8 characters.
+        // Shora requires at least 8 characters.
         if (newPassword.length < 8 || newPassword.length > 128) {
             return res.status(400).json({
                 success: false,
@@ -888,6 +929,16 @@ app.post('/api/reset-password', async (req, res) => {
             password: newPassword
         });
 
+        // Revoke existing refresh tokens.
+        try {
+            await admin.auth().revokeRefreshTokens(record.firebase_uid);
+        } catch (revokeError) {
+            console.error(
+                'Refresh-token revocation warning:',
+                revokeError.message
+            );
+        }
+
         // Permanently consume the reset token.
         await client.query(
             `UPDATE email_verification_codes
@@ -908,7 +959,6 @@ app.post('/api/reset-password', async (req, res) => {
         });
 
     } catch (error) {
-
         if (client && transactionStarted) {
             await client.query('ROLLBACK').catch(() => {});
             transactionStarted = false;
@@ -951,11 +1001,28 @@ app.use((error, req, res, next) => {
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-    console.log(`✅ Shora Email Service running on port ${PORT}`);
-    console.log('📧 Resend email service active');
-    console.log('🔥 Firebase Admin connected');
-    console.log('🗄️ Neon database configured');
-    console.log('🔐 Registration verification active');
-    console.log('🔑 Password reset service active');
-});
+async function startServer() {
+    try {
+        await ensureEmailCodeSchema();
+
+        console.log('Neon database connected and email-code schema checked.');
+
+        app.listen(PORT, () => {
+            console.log(`Shora Email Service running on port ${PORT}`);
+            console.log('Resend email service active');
+            console.log('Firebase Admin connected');
+            console.log('Registration verification active');
+            console.log('Six-digit password reset active');
+        });
+
+    } catch (error) {
+        console.error(
+            'Shora Email Service startup failed:',
+            error.message
+        );
+
+        process.exit(1);
+    }
+}
+
+startServer();
