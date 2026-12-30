@@ -164,6 +164,7 @@
         }
 
         .nav-row {
+            position: relative;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -201,8 +202,9 @@
             text-decoration: none;
             font-size: 0.85rem;
             font-weight: 500;
-            transition: var(--transition);
+            transition: color .22s ease, transform .22s ease, background .22s ease;
             position: relative;
+            border-radius: 8px;
         }
 
         .nav-links a i {
@@ -212,6 +214,12 @@
 
         .nav-links a:hover {
             color: var(--text);
+            transform: translateY(-2px);
+        }
+
+        .nav-links a:active {
+            color: var(--primary);
+            transform: scale(.96);
         }
 
         .nav-links a.active {
@@ -305,11 +313,41 @@
 
         .menu-toggle {
             display: none;
-            background: none;
-            border: none;
+            width: 40px;
+            height: 40px;
+            flex: 0 0 40px;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(0, 191, 255, .22);
+            border-radius: 12px;
+            background: rgba(0, 191, 255, .07);
             color: var(--text);
-            font-size: 1.5rem;
+            font-size: 1.2rem;
             cursor: pointer;
+            transition: transform .2s ease, background .2s ease, border-color .2s ease;
+        }
+
+        .menu-toggle:hover {
+            background: rgba(0, 191, 255, .15);
+            border-color: var(--primary);
+        }
+
+        .menu-toggle:active,
+        .nav-actions .btn:active {
+            transform: scale(.94);
+        }
+
+        .nav-actions .btn {
+            white-space: nowrap;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .nav-links,
+            .nav-links a,
+            .menu-toggle,
+            .nav-actions .btn {
+                transition: none !important;
+            }
         }
 
         /* ========== HERO SECTION ========== */
@@ -1131,6 +1169,10 @@
 
         /* ========== RESPONSIVE ========== */
         @media (max-width: 1024px) {
+            .nav-links { gap: 1.1rem; }
+            .nav-links a { font-size: .76rem; }
+            .nav-actions { gap: 8px; }
+            .nav-actions .btn { padding: 9px 14px; font-size: .76rem; }
             .hero {
                 grid-template-columns: 1fr;
                 text-align: center;
@@ -1194,41 +1236,92 @@
         }
 
         @media (max-width: 768px) {
+            .navbar { padding: 10px 0; }
+
+            .nav-row {
+                gap: 8px;
+                flex-wrap: nowrap;
+            }
+
+            .logo {
+                flex: 0 0 auto;
+                font-size: 1.12rem;
+                gap: 6px;
+            }
+
+            .logo i { font-size: 1.3rem; }
+
             .nav-links {
-                display: none;
+                display: flex;
+                position: absolute;
+                top: calc(100% + 10px);
+                left: 0;
+                right: 0;
+                z-index: 110;
+                flex-direction: column;
+                align-items: stretch;
+                gap: 3px;
+                padding: 8px;
+                max-height: 0;
+                overflow: hidden;
+                opacity: 0;
+                visibility: hidden;
+                pointer-events: none;
+                transform: translateY(-10px) scale(.985);
+                transform-origin: top center;
+                border: 1px solid rgba(0, 191, 255, .18);
+                border-radius: 16px;
+                background: rgba(6, 17, 31, .98);
+                backdrop-filter: blur(18px);
+                box-shadow: 0 18px 45px rgba(0, 0, 0, .42);
+                transition: max-height .32s ease, opacity .22s ease, transform .28s ease, visibility .22s ease;
             }
 
             .nav-links.open {
-                display: flex;
-                flex-direction: column;
-                position: absolute;
-                top: 100%;
-                left: 0;
-                right: 0;
-                background: rgba(6, 17, 31, 0.98);
-                backdrop-filter: blur(16px);
-                padding: 20px;
-                border-bottom: 1px solid rgba(0, 191, 255, 0.1);
-                gap: 0;
+                max-height: min(70vh, 430px);
+                overflow-y: auto;
+                opacity: 1;
+                visibility: visible;
+                pointer-events: auto;
+                transform: translateY(0) scale(1);
             }
 
-            .nav-links.open a {
-                padding: 12px 0;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            .nav-links li { width: 100%; }
+
+            .nav-links a {
+                display: flex;
+                align-items: center;
+                justify-content: center;
                 width: 100%;
+                padding: 13px 12px;
+                border-radius: 10px;
                 text-align: center;
             }
 
-            .nav-links.open a.active::after {
-                display: none;
+            .nav-links a:hover {
+                background: rgba(0, 191, 255, .08);
+                transform: none;
             }
 
+            .nav-links a.active::after { display: none; }
+
+            .nav-actions {
+                flex: 0 0 auto;
+                gap: 7px;
+            }
+
+            .nav-actions .btn,
             .nav-actions .btn-ghost {
-                display: none;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 9px 11px;
+                font-size: .7rem;
+                gap: 5px;
             }
 
             .menu-toggle {
-                display: block;
+                display: inline-flex;
             }
 
             .hero h1 {
@@ -1274,6 +1367,24 @@
         }
 
         @media (max-width: 480px) {
+            .nav-row { gap: 6px; }
+            .logo { font-size: .98rem; }
+            .logo i { font-size: 1.15rem; }
+            .nav-actions { gap: 5px; }
+            .nav-actions .btn,
+            .nav-actions .btn-ghost {
+                padding: 8px 9px;
+                font-size: .64rem;
+                gap: 4px;
+            }
+            .nav-actions .btn i { display: none; }
+            .menu-toggle {
+                width: 34px;
+                height: 34px;
+                flex-basis: 34px;
+                border-radius: 10px;
+                font-size: 1.05rem;
+            }
             .hero h1 {
                 font-size: 1.8rem;
             }
@@ -1378,7 +1489,7 @@
     <div class="particles" id="particles"></div>
 
     <!-- ========== NAVIGATION ========== -->
-    <nav class="navbar">
+    <nav class="navbar" aria-label="Main navigation">
         <div class="container nav-row">
             <div class="logo">
                 <i class="fas fa-gamepad"></i> SHORA
@@ -1394,10 +1505,9 @@
             </ul>
 
             <div class="nav-actions">
-                <button class="search-btn"><i class="fas fa-search"></i></button>
-                <a href="login.html" class="btn btn-ghost"><i class="fas fa-sign-in-alt"></i> Login</a>
-                <a href="login.html" class="btn btn-primary"><i class="fas fa-user-plus"></i> Sign Up</a>
-                <button class="menu-toggle" id="menuToggle"><i class="fas fa-bars"></i></button>
+                <a href="login.html" class="btn btn-ghost nav-login" aria-label="Log in to Shora Games"><i class="fas fa-sign-in-alt"></i> Login</a>
+                <a href="login.html" class="btn btn-primary nav-signup" aria-label="Sign up for Shora Games"><i class="fas fa-user-plus"></i> Sign Up</a>
+                <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open navigation menu" aria-controls="navLinks" aria-expanded="false"><i class="fas fa-bars"></i></button>
             </div>
         </div>
     </nav>
@@ -1718,18 +1828,40 @@
         const menuToggle = document.getElementById('menuToggle');
         const navLinks = document.getElementById('navLinks');
 
-        menuToggle.addEventListener('click', function() {
-            navLinks.classList.toggle('open');
-            this.innerHTML = navLinks.classList.contains('open') ?
-                '<i class="fas fa-times"></i>' :
-                '<i class="fas fa-bars"></i>';
+        function setMobileMenuOpen(isOpen) {
+            if (!menuToggle || !navLinks) return;
+            navLinks.classList.toggle('open', isOpen);
+            menuToggle.setAttribute('aria-expanded', String(isOpen));
+            menuToggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
+            menuToggle.innerHTML = isOpen
+                ? '<i class="fas fa-times"></i>'
+                : '<i class="fas fa-bars"></i>';
+        }
+
+        menuToggle?.addEventListener('click', () => {
+            setMobileMenuOpen(!navLinks.classList.contains('open'));
         });
 
         document.querySelectorAll('.nav-links a').forEach(link => {
-            link.addEventListener('click', () => {
-                navLinks.classList.remove('open');
-                menuToggle.innerHTML = '<i class="fas fa-bars"></i>';
-            });
+            link.addEventListener('click', () => setMobileMenuOpen(false));
+        });
+
+        document.addEventListener('click', event => {
+            if (!navLinks?.classList.contains('open')) return;
+            if (!navLinks.contains(event.target) && !menuToggle?.contains(event.target)) {
+                setMobileMenuOpen(false);
+            }
+        });
+
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && navLinks?.classList.contains('open')) {
+                setMobileMenuOpen(false);
+                menuToggle?.focus();
+            }
+        });
+
+        window.addEventListener('resize', () => {
+            if (window.innerWidth > 768) setMobileMenuOpen(false);
         });
 
         // No simulated player counts: homepage metrics come from published dashboard data.
