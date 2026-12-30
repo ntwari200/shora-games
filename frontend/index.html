@@ -1742,18 +1742,7 @@
 
 
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js";
-        import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-database.js";
-
-        const firebaseConfig = {
-            apiKey: "AIzaSyDTcM9aUFhOpJTdQTSZAF_1XMEt6GL48Hs",
-            authDomain: "shora-games.firebaseapp.com",
-            projectId: "shora-games",
-            databaseURL: "https://shora-games-default-rtdb.firebaseio.com/"
-        };
-
-        const app = initializeApp(firebaseConfig, "shora-public-home");
-        const db = getDatabase(app);
+        const PUBLIC_CATALOG_API = "https://shora-admin-api.onrender.com/public/catalog";
         let publicGames = [];
         let publicTournaments = [];
         const number = value => Number(value || 0).toLocaleString("en-US");
@@ -1892,31 +1881,30 @@
         }
         setInterval(updateCountdowns, 1000);
 
-        onValue(ref(db, "games"), snapshot => {
-            const raw = snapshot.val() || {};
-            const normalized = normalizeCollection(raw);
-            const records = normalized.games && typeof normalized.games === "object" ? normalized.games : raw;
-            publicGames = Object.entries(records || {}).filter(([key, value]) => value && typeof value === "object" && key !== "shora-games").map(([id, game]) => ({ id, ...game }));
-            renderGames();
-        }, error => {
-            console.error("Public games could not be loaded:", error);
-            const grid = document.getElementById("publicGamesGrid");
-            grid.innerHTML = '<div class="dynamic-empty"><i class="fas fa-cloud-exclamation"></i><strong>GAMES COULD NOT LOAD</strong><p>Public database access needs to be enabled for published game data.</p></div>';
-            const status = document.getElementById("gamesLiveStatus"); if (status) status.textContent = "DATA CONNECTION ISSUE";
-        });
+        async function loadPublicCatalog() {
+            try {
+                const response = await fetch(PUBLIC_CATALOG_API, { cache: "no-store" });
+                if (!response.ok) throw new Error("Catalogue API returned HTTP " + response.status);
+                const catalog = await response.json();
+                publicGames = Array.isArray(catalog.games) ? catalog.games : [];
+                publicTournaments = Array.isArray(catalog.tournaments) ? catalog.tournaments : [];
+                renderGames();
+                renderTournaments();
+            } catch (error) {
+                console.error("Public catalogue could not be loaded:", error);
+                const gameGrid = document.getElementById("publicGamesGrid");
+                const tournamentGrid = document.getElementById("publicTournamentsGrid");
+                gameGrid.innerHTML = '<div class="dynamic-empty"><i class="fas fa-cloud-exclamation"></i><strong>GAME LIBRARY TEMPORARILY UNAVAILABLE</strong><p>Please refresh in a moment. Shora is reconnecting to its public catalogue.</p></div>';
+                tournamentGrid.innerHTML = '<div class="dynamic-empty"><i class="fas fa-cloud-exclamation"></i><strong>TOURNAMENTS TEMPORARILY UNAVAILABLE</strong><p>Please check back shortly.</p></div>';
+                const gameStatus = document.getElementById("gamesLiveStatus");
+                const tournamentStatus = document.getElementById("tournamentsLiveStatus");
+                if (gameStatus) gameStatus.textContent = "RECONNECTING";
+                if (tournamentStatus) tournamentStatus.textContent = "RECONNECTING";
+            }
+        }
 
-        onValue(ref(db, "tournaments"), snapshot => {
-            const raw = snapshot.val() || {};
-            const normalized = normalizeCollection(raw);
-            const records = normalized.tournaments && typeof normalized.tournaments === "object" ? normalized.tournaments : raw;
-            publicTournaments = Object.entries(records || {}).filter(([key, value]) => value && typeof value === "object" && key !== "shora-games").map(([id, tournament]) => ({ id, ...tournament }));
-            renderTournaments();
-        }, error => {
-            console.error("Public tournaments could not be loaded:", error);
-            const grid = document.getElementById("publicTournamentsGrid");
-            grid.innerHTML = '<div class="dynamic-empty"><i class="fas fa-cloud-exclamation"></i><strong>TOURNAMENTS COULD NOT LOAD</strong><p>Public database access needs to be enabled for published tournament data.</p></div>';
-            const status = document.getElementById("tournamentsLiveStatus"); if (status) status.textContent = "DATA CONNECTION ISSUE";
-        });
+        loadPublicCatalog();
+        setInterval(loadPublicCatalog, 60000);
     </script>
 
 </body>
