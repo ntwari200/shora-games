@@ -1802,7 +1802,7 @@
                             <div class="dynamic-game-category">${escapeHTML(game.category || "ARCADE")}</div>
                             <h3 title="${escapeHTML(game.name || "Untitled game")}">${escapeHTML(game.name || "Untitled game")}</h3>
                             <p>${escapeHTML(game.description || "Jump in, learn the game and sharpen your skills.")}</p>
-                            <div class="dynamic-game-meta"><span><i class="fas fa-ticket"></i> Entry</span><strong>${entryFee > 0 ? formatRwf(entryFee) : "See game details"}</strong></div>
+                            <div class="dynamic-game-meta"><span><i class="fas fa-ticket"></i> Round entry</span><strong>${entryFee > 0 ? formatRwf(entryFee) : "See game details"}</strong></div>
                             <div class="dynamic-card-actions">
                                 ${demoUrl ? `<a class="dynamic-demo-btn" href="${escapeHTML(demoUrl)}" target="_blank" rel="noopener noreferrer"><i class="fas fa-play"></i> PLAY DEMO</a>` : '<span class="dynamic-demo-btn disabled"><i class="fas fa-hourglass-half"></i> DEMO SOON</span>'}
                                 <a class="dynamic-login-btn" href="login.html" title="Sign in to compete"><i class="fas fa-trophy"></i></a>
