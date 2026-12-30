@@ -1338,6 +1338,35 @@
             opacity: 1;
             transform: translateX(0);
         }
+
+        /* ===== DYNAMIC HOMEPAGE EXPERIENCE ===== */
+        .home-hero{min-height:610px;display:grid;grid-template-columns:1.08fr .92fr;align-items:center;gap:48px;padding-top:78px;padding-bottom:82px}
+        .welcome-copy{max-width:680px}.welcome-eyebrow{display:inline-flex;align-items:center;gap:10px;padding:9px 14px;border:1px solid rgba(0,191,255,.25);border-radius:999px;background:rgba(0,191,255,.07);color:var(--primary);font:700 .68rem 'Orbitron',monospace;letter-spacing:1.2px}
+        .live-pulse{width:8px;height:8px;border-radius:50%;background:var(--success);box-shadow:0 0 14px var(--success);animation:welcomePulse 1.5s infinite}
+        @keyframes welcomePulse{50%{opacity:.35;transform:scale(.75)}}
+        .welcome-copy h1{font:900 clamp(2.8rem,6vw,5.4rem)/1.08 'Orbitron',monospace;letter-spacing:-2.5px;margin:27px 0 22px}
+        .welcome-copy h1 .grad{background:linear-gradient(100deg,var(--primary),var(--secondary));-webkit-background-clip:text;background-clip:text;color:transparent}
+        .welcome-copy>p{max-width:570px;color:var(--muted);font-size:1.05rem;line-height:1.85}
+        .welcome-actions{display:flex;gap:14px;flex-wrap:wrap;margin-top:30px}.welcome-trust{display:flex;gap:22px;flex-wrap:wrap;margin-top:30px;color:var(--muted);font-size:.75rem}.welcome-trust span{display:flex;align-items:center;gap:8px}.welcome-trust i{color:var(--success)}
+        .welcome-showcase{min-height:440px;position:relative;display:grid;place-items:center;isolation:isolate}
+        .showcase-orbit{position:absolute;border:1px solid rgba(0,191,255,.18);border-radius:50%;aspect-ratio:1;transform:rotate(-22deg)}
+        .orbit-one{width:min(90%,390px);border-style:dashed;animation:orbitSpin 28s linear infinite}.orbit-two{width:min(72%,310px);border-color:rgba(108,99,255,.28);animation:orbitSpin 22s linear infinite reverse}
+        @keyframes orbitSpin{to{transform:rotate(338deg)}}
+        .showcase-core{width:220px;height:220px;border-radius:38px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(circle at 35% 25%,rgba(0,191,255,.25),transparent 55%),linear-gradient(145deg,#102b48,#091726);border:1px solid rgba(0,191,255,.38);box-shadow:0 0 75px rgba(0,191,255,.15),inset 0 0 35px rgba(108,99,255,.1);transform:rotate(-7deg)}
+        .showcase-core i{font-size:4.4rem;color:var(--primary);filter:drop-shadow(0 0 18px rgba(0,191,255,.55))}.showcase-core span{text-align:center;font:800 .72rem/1.6 'Orbitron',monospace;letter-spacing:1.4px}
+        .showcase-chip{position:absolute;z-index:2;min-width:150px;padding:14px 16px;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:rgba(8,23,39,.92);box-shadow:var(--shadow);backdrop-filter:blur(12px);display:grid;grid-template-columns:24px 1fr;column-gap:8px;align-items:center}
+        .showcase-chip i{grid-row:span 2;color:var(--primary);font-size:1.1rem}.showcase-chip span{font:700 .55rem 'Orbitron',monospace;color:var(--muted);letter-spacing:.7px}.showcase-chip strong{font:800 1.2rem 'Orbitron',monospace}.chip-top{top:50px;right:0}.chip-bottom{bottom:65px;left:0}.showcase-caption{position:absolute;bottom:5px;font:700 .58rem 'Orbitron',monospace;letter-spacing:2.4px;color:var(--muted)}
+        .home-metrics{position:relative;z-index:2;border-top:1px solid rgba(255,255,255,.07);border-bottom:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.025)}
+        .metrics-row{display:grid;grid-template-columns:repeat(3,1fr);padding-top:22px;padding-bottom:22px}.metric-item{display:flex;justify-content:center;align-items:center;gap:14px;border-right:1px solid rgba(255,255,255,.08)}.metric-item:last-child{border:0}.metric-icon{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;background:rgba(0,191,255,.09);color:var(--primary);font-size:1.15rem}.metric-item strong{display:block;font:800 1.35rem 'Orbitron',monospace}.metric-item small{display:block;margin-top:4px;color:var(--muted);font:700 .55rem 'Orbitron',monospace;letter-spacing:1px}
+        .dynamic-section-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 18px;padding:12px 15px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.025);color:var(--muted);font:700 .62rem 'Orbitron',monospace;letter-spacing:1px}.dynamic-section-bar>span:first-child{color:var(--text)}.dynamic-section-bar i{color:var(--primary);margin-right:7px}.dynamic-section-bar #gamesLiveStatus,.dynamic-section-bar #tournamentsLiveStatus{font:500 .68rem 'Inter',sans-serif;letter-spacing:0}.dynamic-section-bar #gamesLiveStatus i,.dynamic-section-bar #tournamentsLiveStatus i{font-size:.45rem;color:var(--success)}
+        .dynamic-games-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}.dynamic-game-card{overflow:hidden;border:1px solid rgba(255,255,255,.09);border-radius:17px;background:linear-gradient(160deg,rgba(255,255,255,.065),rgba(255,255,255,.025));transition:var(--transition);min-width:0}.dynamic-game-card:hover{transform:translateY(-6px);border-color:rgba(0,191,255,.42);box-shadow:0 18px 40px rgba(0,0,0,.28)}
+        .dynamic-game-art{height:172px;position:relative;overflow:hidden;background:radial-gradient(circle at 25% 20%,rgba(0,191,255,.25),transparent 55%),linear-gradient(135deg,#102b48,#10172c);display:grid;place-items:center}.dynamic-game-art img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s}.dynamic-game-card:hover .dynamic-game-art img{transform:scale(1.06)}.dynamic-game-placeholder{font-size:3.2rem;color:rgba(0,191,255,.8)}.dynamic-game-badge{position:absolute;top:12px;left:12px;padding:6px 9px;border-radius:999px;background:rgba(5,15,27,.85);border:1px solid rgba(255,255,255,.12);font:700 .52rem 'Orbitron',monospace;color:var(--success);letter-spacing:.6px}.dynamic-game-body{padding:16px}.dynamic-game-category{font-size:.66rem;color:var(--primary);font-weight:700;letter-spacing:.8px;text-transform:uppercase}.dynamic-game-body h3{font:700 1rem 'Space Grotesk',sans-serif;margin:7px 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dynamic-game-body p{height:38px;overflow:hidden;color:var(--muted);font-size:.73rem;line-height:1.55}.dynamic-game-meta{display:flex;justify-content:space-between;gap:8px;margin:14px 0;color:var(--muted);font-size:.66rem}.dynamic-game-meta strong{color:var(--text)}.dynamic-card-actions{display:flex;gap:8px}.dynamic-demo-btn,.dynamic-login-btn{flex:1;display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:39px;padding:9px;border-radius:9px;text-decoration:none;font:700 .61rem 'Orbitron',monospace;letter-spacing:.3px;cursor:pointer}.dynamic-demo-btn{background:linear-gradient(110deg,var(--primary),#438bff);color:#06111f;border:0}.dynamic-demo-btn:hover{filter:brightness(1.1)}.dynamic-demo-btn.disabled{opacity:.45;pointer-events:none}.dynamic-login-btn{border:1px solid rgba(255,255,255,.13);color:var(--text);background:rgba(255,255,255,.04)}
+        .dynamic-tournaments-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}.dynamic-tournament-card{overflow:hidden;border:1px solid rgba(255,255,255,.09);border-radius:17px;background:linear-gradient(160deg,rgba(255,255,255,.065),rgba(255,255,255,.025));transition:var(--transition)}.dynamic-tournament-card:hover{transform:translateY(-5px);border-color:rgba(108,99,255,.45)}.dynamic-tournament-art{height:145px;position:relative;background:linear-gradient(135deg,rgba(108,99,255,.25),rgba(0,191,255,.08)),#101b31;display:grid;place-items:center;overflow:hidden}.dynamic-tournament-art img{width:100%;height:100%;object-fit:cover}.dynamic-tournament-art i{font-size:3rem;color:rgba(255,215,0,.85)}.dynamic-tournament-status{position:absolute;top:12px;left:12px;padding:6px 9px;border-radius:999px;background:rgba(5,15,27,.88);font:700 .55rem 'Orbitron',monospace;letter-spacing:.5px;color:var(--success)}.dynamic-tournament-content{padding:17px}.dynamic-tournament-content h3{font:700 1rem 'Space Grotesk',sans-serif;margin-bottom:8px}.dynamic-tournament-content>p{min-height:36px;color:var(--muted);font-size:.72rem;line-height:1.5}.tournament-facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:15px 0}.tournament-fact{padding:10px;border-radius:10px;background:rgba(255,255,255,.035)}.tournament-fact small{display:block;color:var(--muted);font-size:.58rem;text-transform:uppercase;letter-spacing:.7px}.tournament-fact strong{display:block;margin-top:5px;font:700 .85rem 'Orbitron',monospace}.dynamic-countdown{padding:11px;border:1px solid rgba(0,191,255,.15);border-radius:10px;background:rgba(0,191,255,.045);text-align:center;margin:12px 0}.dynamic-countdown small{display:block;color:var(--muted);font:700 .55rem 'Orbitron',monospace;letter-spacing:1px}.dynamic-countdown strong{display:block;margin-top:6px;color:var(--primary);font:800 1rem 'Orbitron',monospace}.tournament-progress{height:5px;border-radius:10px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0 5px}.tournament-progress span{display:block;height:100%;background:linear-gradient(90deg,var(--primary),var(--secondary));border-radius:10px}.tournament-footnote{margin-top:18px;color:var(--muted);font-size:.72rem;line-height:1.6}.tournament-footnote i{color:var(--primary);margin-right:6px}
+        .dynamic-loading,.dynamic-empty{grid-column:1/-1;min-height:180px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;border:1px dashed rgba(255,255,255,.13);border-radius:16px;color:var(--muted);text-align:center;padding:24px}.loading-ring{width:28px;height:28px;border:3px solid rgba(0,191,255,.15);border-top-color:var(--primary);border-radius:50%;animation:loadingSpin .8s linear infinite}@keyframes loadingSpin{to{transform:rotate(360deg)}}.dynamic-empty i{font-size:1.8rem;color:var(--primary)}.dynamic-empty strong{color:var(--text);font:700 .9rem 'Orbitron',monospace}.dynamic-empty p{font-size:.76rem}
+        @media(max-width:1050px){.dynamic-games-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.home-hero{gap:20px}.showcase-chip{min-width:132px}}
+        @media(max-width:760px){.home-hero{grid-template-columns:1fr;padding-top:55px;padding-bottom:50px;gap:8px}.welcome-copy h1{font-size:clamp(2.6rem,12vw,4.3rem)}.welcome-showcase{min-height:340px}.showcase-core{width:175px;height:175px;border-radius:30px}.showcase-core i{font-size:3.4rem}.chip-top{top:22px;right:3%}.chip-bottom{bottom:42px;left:2%}.metrics-row{padding-top:16px;padding-bottom:16px}.metric-item{gap:8px}.metric-icon{width:34px;height:34px;font-size:.9rem}.metric-item strong{font-size:1rem}.metric-item small{font-size:.45rem}.dynamic-games-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dynamic-tournaments-grid{grid-template-columns:1fr 1fr;gap:12px}}
+        @media(max-width:480px){.container{padding-left:18px;padding-right:18px}.welcome-copy>p{font-size:.9rem}.welcome-actions .btn{width:100%;justify-content:center}.welcome-trust{gap:12px}.welcome-trust span{font-size:.66rem}.dynamic-games-grid{grid-template-columns:1fr 1fr}.dynamic-game-art{height:130px}.dynamic-game-body{padding:12px}.dynamic-game-body h3{font-size:.87rem}.dynamic-game-body p{font-size:.66rem}.dynamic-demo-btn,.dynamic-login-btn{font-size:.53rem;padding:7px 5px}.dynamic-tournaments-grid{grid-template-columns:1fr}.metrics-row{grid-template-columns:1fr;gap:13px}.metric-item{justify-content:flex-start;border:0;border-bottom:1px solid rgba(255,255,255,.06);padding-bottom:10px}.metric-item:last-child{border:0;padding-bottom:0}.dynamic-section-bar{font-size:.53rem}}
+
     </style>
 </head>
 <body>
@@ -1373,281 +1402,64 @@
         </div>
     </nav>
 
-    <!-- ========== HERO SECTION ========== -->
-    <section class="hero container" id="home">
-        <div class="hero-content">
-            <div class="hero-badge">
-                <span class="dot"></span> <i class="fas fa-fire"></i> SEASON 4 IS LIVE
+    <!-- ========== WELCOME HERO ========== -->
+    <section class="home-hero container" id="home">
+        <div class="welcome-copy">
+            <div class="welcome-eyebrow"><span class="live-pulse"></span> THE SHORA ARENA IS OPEN</div>
+            <h1>YOUR NEXT<br><span class="grad">GREAT PLAY</span><br>STARTS HERE.</h1>
+            <p>Discover new games, sharpen your skills in free demos, and step into tournaments when you're ready. Your next challenge is waiting.</p>
+            <div class="welcome-actions">
+                <a class="btn btn-primary btn-primary-lg" href="#games"><i class="fas fa-gamepad"></i> EXPLORE GAMES</a>
+                <a class="btn btn-outline-primary btn-primary-lg" href="#tournaments"><i class="fas fa-trophy"></i> VIEW TOURNAMENTS</a>
             </div>
-            <h1>
-                <span class="grad">PLAY.</span><br>
-                <span class="grad">COMPETE.</span><br>
-                <span class="grad">EARN.</span><br>
-                REPEAT.
-            </h1>
-            <p>
-                <i class="fas fa-rocket" style="color:var(--primary);margin-right:8px;"></i>
-                The next-generation gaming platform where players compete in tournaments,
-                unlock achievements, earn rewards, and enjoy immersive HTML5 games.
-            </p>
-            <div class="hero-buttons">
-                <a href="login.html" class="btn btn-primary btn-primary-lg">
-                    <i class="fas fa-play"></i> PLAY NOW
-                </a>
-                <a href="#tournaments" class="btn btn-outline-primary btn-primary-lg">
-                    <i class="fas fa-trophy"></i> JOIN TOURNAMENT
-                </a>
-            </div>
-            <div class="hero-payment-badges">
-                <span class="payment-badge"><i class="fas fa-mobile-alt"></i> MTN</span>
-                <span class="payment-badge"><i class="fas fa-wifi"></i> Airtel</span>
-                <span class="payment-badge"><i class="fas fa-wallet"></i> Wallet</span>
-                <span class="payment-badge"><i class="fas fa-shield-alt"></i> Secure</span>
-            </div>
+            <div class="welcome-trust"><span><i class="fas fa-play-circle"></i> Free demos</span><span><i class="fas fa-bolt"></i> New games added by Shora</span><span><i class="fas fa-mobile-screen"></i> Built for every screen</span></div>
         </div>
-
-        <div class="hero-visual">
-            <div class="hero-ring">
-                <div class="ring ring-1">
-                    <div class="ring-badge"><i class="fas fa-flag-checkered"></i></div>
-                </div>
-                <div class="ring ring-2">
-                    <div class="ring-badge"><i class="fas fa-crosshairs"></i></div>
-                </div>
-                <div class="ring ring-3">
-                    <div class="ring-badge"><i class="fas fa-gamepad"></i></div>
-                </div>
-                <div class="ring-core">YOUR<br>NEXT<br>MATCH</div>
-
-                <div class="float-card float-card-1">
-                    <div class="label"><i class="fas fa-trophy"></i> LIVE TOURNAMENT</div>
-                    <div class="value">Speed Legends Cup</div>
-                    <div class="action"><i class="fas fa-coins"></i> Prize Pool: 50,000 RWF</div>
-                    <div style="font-size:0.7rem;color:var(--primary);margin-top:4px;">
-                        <i class="fas fa-play-circle"></i> JOIN NOW
-                    </div>
-                </div>
-
-                <div class="float-card float-card-2">
-                    <div class="label"><i class="fas fa-users"></i> PLAYERS ONLINE</div>
-                    <div class="value" id="onlineCount">18,457</div>
-                    <div class="action"><i class="fas fa-circle" style="color:var(--success);font-size:0.5rem;"></i> Live Now</div>
-                </div>
-
-                <div class="float-card float-card-3">
-                    <div class="label"><i class="fas fa-wallet"></i> WALLET</div>
-                    <div class="value"><i class="fas fa-coins"></i> 0 RWF</div>
-                    <div style="display:flex;gap:8px;margin-top:4px;">
-                        <span class="action" style="color:var(--success);"><i class="fas fa-arrow-down"></i> Deposit</span>
-                        <span class="action" style="color:var(--danger);"><i class="fas fa-arrow-up"></i> Withdraw</span>
-                    </div>
-                </div>
-            </div>
+        <div class="welcome-showcase">
+            <div class="showcase-orbit orbit-one"></div><div class="showcase-orbit orbit-two"></div>
+            <div class="showcase-core"><i class="fas fa-gamepad"></i><span>PLAY YOUR<br>NEXT LEVEL</span></div>
+            <div class="showcase-chip chip-top"><i class="fas fa-sparkles"></i><span>FRESH GAMES</span><strong id="heroGameCount">—</strong></div>
+            <div class="showcase-chip chip-bottom"><i class="fas fa-trophy"></i><span>TOURNAMENTS</span><strong id="heroTournamentCount">—</strong></div>
+            <div class="showcase-caption">PLAY • PRACTICE • COMPETE</div>
         </div>
     </section>
 
-    <!-- ========== LIVE STATISTICS ========== -->
-    <section class="stats-section">
-        <div class="container stats-grid">
-            <div class="stat-card">
-                <span class="stat-icon"><i class="fas fa-users"></i></span>
-                <div class="stat-number" data-count="18457">0</div>
-                <div class="stat-label">Players Online</div>
-            </div>
-            <div class="stat-card">
-                <span class="stat-icon"><i class="fas fa-gamepad"></i></span>
-                <div class="stat-number" data-count="58">0</div>
-                <div class="stat-label">Games Available</div>
-            </div>
-            <div class="stat-card">
-                <span class="stat-icon"><i class="fas fa-trophy"></i></span>
-                <div class="stat-number" data-count="310000000">0</div>
-                <div class="stat-label">Prize Pool (RWF)</div>
-            </div>
-            <div class="stat-card">
-                <span class="stat-icon"><i class="fas fa-star"></i></span>
-                <div class="stat-number" data-count="3124">0</div>
-                <div class="stat-label">Today's Winners</div>
-            </div>
+    <!-- ========== LIVE PLATFORM SNAPSHOT ========== -->
+    <section class="home-metrics">
+        <div class="container metrics-row">
+            <div class="metric-item"><span class="metric-icon"><i class="fas fa-gamepad"></i></span><div><strong id="metricGames">—</strong><small>GAMES AVAILABLE</small></div></div>
+            <div class="metric-item"><span class="metric-icon"><i class="fas fa-circle-play"></i></span><div><strong id="metricDemos">—</strong><small>PLAYABLE DEMOS</small></div></div>
+            <div class="metric-item"><span class="metric-icon"><i class="fas fa-trophy"></i></span><div><strong id="metricTournaments">—</strong><small>OPEN TOURNAMENTS</small></div></div>
         </div>
     </section>
 
-    <!-- ========== TRENDING GAMES ========== -->
+    <!-- ========== ADMIN-MANAGED GAMES ========== -->
     <section class="games-section" id="games">
         <div class="container">
             <div class="section-header reveal">
-                <div class="label"><i class="fas fa-fire"></i> POPULAR NOW</div>
-                <h2>Trending Games</h2>
-                <p>Jump into the most played games on Shora right now</p>
+                <div class="label"><i class="fas fa-fire"></i> DISCOVER YOUR NEXT CHALLENGE</div>
+                <h2>Explore the <span class="grad">Games</span></h2>
+                <p>Every game shown here is loaded from the Shora dashboard. Pick one and try its demo for free.</p>
             </div>
-            <div class="games-grid">
-                <div class="game-card reveal">
-                    <div class="game-art">
-                        <i class="fas fa-motorcycle"></i>
-                        <span class="play-btn"><i class="fas fa-play-circle"></i></span>
-                    </div>
-                    <div class="game-info">
-                        <div class="tag"><i class="fas fa-flag-checkered"></i> Racing</div>
-                        <h4>Moto Racer</h4>
-                        <div class="players"><i class="fas fa-user"></i> 1,284 players</div>
-                    </div>
-                </div>
-                <div class="game-card reveal" style="animation-delay:0.1s;">
-                    <div class="game-art">
-                        <i class="fas fa-car"></i>
-                        <span class="play-btn"><i class="fas fa-play-circle"></i></span>
-                    </div>
-                    <div class="game-info">
-                        <div class="tag"><i class="fas fa-flag-checkered"></i> Racing</div>
-                        <h4>City Drift</h4>
-                        <div class="players"><i class="fas fa-user"></i> 956 players</div>
-                    </div>
-                </div>
-                <div class="game-card reveal" style="animation-delay:0.2s;">
-                    <div class="game-art">
-                        <i class="fas fa-crosshairs"></i>
-                        <span class="play-btn"><i class="fas fa-play-circle"></i></span>
-                    </div>
-                    <div class="game-info">
-                        <div class="tag"><i class="fas fa-bolt"></i> Action</div>
-                        <h4>Battle Arena</h4>
-                        <div class="players"><i class="fas fa-user"></i> 2,341 players</div>
-                    </div>
-                </div>
-                <div class="game-card reveal" style="animation-delay:0.3s;">
-                    <div class="game-art">
-                        <i class="fas fa-futbol"></i>
-                        <span class="play-btn"><i class="fas fa-play-circle"></i></span>
-                    </div>
-                    <div class="game-info">
-                        <div class="tag"><i class="fas fa-trophy"></i> Sports</div>
-                        <h4>Soccer Legends</h4>
-                        <div class="players"><i class="fas fa-user"></i> 1,876 players</div>
-                    </div>
-                </div>
-                <div class="game-card reveal" style="animation-delay:0.4s;">
-                    <div class="game-art">
-                        <i class="fas fa-skull"></i>
-                        <span class="play-btn"><i class="fas fa-play-circle"></i></span>
-                    </div>
-                    <div class="game-info">
-                        <div class="tag"><i class="fas fa-shield-alt"></i> Survival</div>
-                        <h4>Zombie Escape</h4>
-                        <div class="players"><i class="fas fa-user"></i> 723 players</div>
-                    </div>
-                </div>
-                <div class="game-card reveal" style="animation-delay:0.5s;">
-                    <div class="game-art">
-                        <i class="fas fa-chess-king"></i>
-                        <span class="play-btn"><i class="fas fa-play-circle"></i></span>
-                    </div>
-                    <div class="game-info">
-                        <div class="tag"><i class="fas fa-brain"></i> Strategy</div>
-                        <h4>Chess Arena</h4>
-                        <div class="players"><i class="fas fa-user"></i> 1,102 players</div>
-                    </div>
-                </div>
-                <div class="game-card reveal" style="animation-delay:0.6s;">
-                    <div class="game-art">
-                        <i class="fas fa-rocket"></i>
-                        <span class="play-btn"><i class="fas fa-play-circle"></i></span>
-                    </div>
-                    <div class="game-info">
-                        <div class="tag"><i class="fas fa-arcade"></i> Arcade</div>
-                        <h4>Space Shooter</h4>
-                        <div class="players"><i class="fas fa-user"></i> 1,567 players</div>
-                    </div>
-                </div>
-                <div class="game-card reveal" style="animation-delay:0.7s;">
-                    <div class="game-art">
-                        <i class="fas fa-fist-raised"></i>
-                        <span class="play-btn"><i class="fas fa-play-circle"></i></span>
-                    </div>
-                    <div class="game-info">
-                        <div class="tag"><i class="fas fa-bolt"></i> Fighting</div>
-                        <h4>Street Fighter</h4>
-                        <div class="players"><i class="fas fa-user"></i> 834 players</div>
-                    </div>
-                </div>
+            <div class="dynamic-section-bar"><span><i class="fas fa-layer-group"></i> THE GAME LIBRARY</span><span id="gamesLiveStatus"><i class="fas fa-circle"></i> Connecting…</span></div>
+            <div class="dynamic-games-grid" id="publicGamesGrid">
+                <div class="dynamic-loading"><span class="loading-ring"></span><p>Loading the game library…</p></div>
             </div>
         </div>
     </section>
 
-    <!-- ========== LIVE TOURNAMENTS ========== -->
+    <!-- ========== ADMIN-MANAGED TOURNAMENTS ========== -->
     <section class="tournaments-section" id="tournaments">
         <div class="container">
             <div class="section-header reveal">
-                <div class="label"><i class="fas fa-trophy"></i> COMPETE NOW</div>
-                <h2>Live Tournaments</h2>
-                <p>Join active tournaments and compete for real rewards</p>
+                <div class="label"><i class="fas fa-crown"></i> STEP INTO THE ARENA</div>
+                <h2>Featured <span class="grad">Tournaments</span></h2>
+                <p>See the entry fee, prize pool, player capacity and schedule before you decide to compete.</p>
             </div>
-            <div class="tournaments-grid">
-                <div class="tournament-card reveal">
-                    <div class="status">
-                        <span class="dot"></span> <i class="fas fa-circle" style="font-size:0.4rem;"></i> LIVE NOW
-                    </div>
-                    <h4><i class="fas fa-flag-checkered"></i> Speed Legends Cup</h4>
-                    <div class="details">
-                        <span><i class="fas fa-ticket-alt"></i> Entry: 500 RWF</span>
-                        <span class="prize-pool"><i class="fas fa-trophy"></i> 50,000 RWF</span>
-                    </div>
-                    <div class="countdown">
-                        <div class="cd-item"><div class="num" id="t1-d">02</div><div class="lbl">Days</div></div>
-                        <div class="cd-item"><div class="num" id="t1-h">14</div><div class="lbl">Hrs</div></div>
-                        <div class="cd-item"><div class="num" id="t1-m">32</div><div class="lbl">Min</div></div>
-                        <div class="cd-item"><div class="num" id="t1-s">45</div><div class="lbl">Sec</div></div>
-                    </div>
-                    <div class="details">
-                        <span><i class="fas fa-users"></i> 128/256 players</span>
-                        <span><i class="fas fa-eye"></i> 1.2K watching</span>
-                    </div>
-                    <button class="btn-join"><i class="fas fa-bolt"></i> Join Tournament</button>
-                </div>
-
-                <div class="tournament-card reveal" style="animation-delay:0.1s;">
-                    <div class="status" style="color:var(--primary);">
-                        <span class="dot" style="background:var(--primary);"></span> <i class="fas fa-clock"></i> STARTING SOON
-                    </div>
-                    <h4><i class="fas fa-puzzle-piece"></i> Puzzle Masters Cup</h4>
-                    <div class="details">
-                        <span><i class="fas fa-ticket-alt"></i> Entry: 300 RWF</span>
-                        <span class="prize-pool"><i class="fas fa-trophy"></i> 30,000 RWF</span>
-                    </div>
-                    <div class="countdown">
-                        <div class="cd-item"><div class="num" id="t2-d">01</div><div class="lbl">Days</div></div>
-                        <div class="cd-item"><div class="num" id="t2-h">06</div><div class="lbl">Hrs</div></div>
-                        <div class="cd-item"><div class="num" id="t2-m">18</div><div class="lbl">Min</div></div>
-                        <div class="cd-item"><div class="num" id="t2-s">22</div><div class="lbl">Sec</div></div>
-                    </div>
-                    <div class="details">
-                        <span><i class="fas fa-users"></i> 64/100 players</span>
-                        <span><i class="fas fa-eye"></i> 856 watching</span>
-                    </div>
-                    <button class="btn-join"><i class="fas fa-bolt"></i> Join Tournament</button>
-                </div>
-
-                <div class="tournament-card reveal" style="animation-delay:0.2s;">
-                    <div class="status" style="color:var(--gold);">
-                        <span class="dot" style="background:var(--gold);"></span> <i class="fas fa-door-open"></i> REGISTER OPEN
-                    </div>
-                    <h4><i class="fas fa-chess-king"></i> Grand Chess Championship</h4>
-                    <div class="details">
-                        <span><i class="fas fa-ticket-alt"></i> Entry: 1,500 RWF</span>
-                        <span class="prize-pool"><i class="fas fa-trophy"></i> 150,000 RWF</span>
-                    </div>
-                    <div class="countdown">
-                        <div class="cd-item"><div class="num" id="t3-d">03</div><div class="lbl">Days</div></div>
-                        <div class="cd-item"><div class="num" id="t3-h">12</div><div class="lbl">Hrs</div></div>
-                        <div class="cd-item"><div class="num" id="t3-m">45</div><div class="lbl">Min</div></div>
-                        <div class="cd-item"><div class="num" id="t3-s">10</div><div class="lbl">Sec</div></div>
-                    </div>
-                    <div class="details">
-                        <span><i class="fas fa-users"></i> 32/64 players</span>
-                        <span><i class="fas fa-eye"></i> 2.1K watching</span>
-                    </div>
-                    <button class="btn-join"><i class="fas fa-bolt"></i> Join Tournament</button>
-                </div>
+            <div class="dynamic-section-bar"><span><i class="fas fa-calendar-check"></i> TOURNAMENT BOARD</span><span id="tournamentsLiveStatus"><i class="fas fa-circle"></i> Connecting…</span></div>
+            <div class="dynamic-tournaments-grid" id="publicTournamentsGrid">
+                <div class="dynamic-loading"><span class="loading-ring"></span><p>Loading tournaments…</p></div>
             </div>
+            <div class="tournament-footnote"><i class="fas fa-info-circle"></i> Entry fees and tournament availability are supplied by Shora. Sign in is required to register or pay an entry fee.</div>
         </div>
     </section>
 
@@ -1858,35 +1670,7 @@
             }
         })();
 
-        // ========== COUNTDOWN TIMERS ==========
-        let total1 = ((2 * 24 + 14) * 60 + 32) * 60 + 45;
-        let total2 = ((1 * 24 + 6) * 60 + 18) * 60 + 22;
-        let total3 = ((3 * 24 + 12) * 60 + 45) * 60 + 10;
-
-        function updateCountdowns() {
-            if (total1 > 0) {
-                total1--;
-                document.getElementById('t1-d').textContent = String(Math.floor(total1 / 86400)).padStart(2, '0');
-                document.getElementById('t1-h').textContent = String(Math.floor((total1 % 86400) / 3600)).padStart(2, '0');
-                document.getElementById('t1-m').textContent = String(Math.floor((total1 % 3600) / 60)).padStart(2, '0');
-                document.getElementById('t1-s').textContent = String(total1 % 60).padStart(2, '0');
-            }
-            if (total2 > 0) {
-                total2--;
-                document.getElementById('t2-d').textContent = String(Math.floor(total2 / 86400)).padStart(2, '0');
-                document.getElementById('t2-h').textContent = String(Math.floor((total2 % 86400) / 3600)).padStart(2, '0');
-                document.getElementById('t2-m').textContent = String(Math.floor((total2 % 3600) / 60)).padStart(2, '0');
-                document.getElementById('t2-s').textContent = String(total2 % 60).padStart(2, '0');
-            }
-            if (total3 > 0) {
-                total3--;
-                document.getElementById('t3-d').textContent = String(Math.floor(total3 / 86400)).padStart(2, '0');
-                document.getElementById('t3-h').textContent = String(Math.floor((total3 % 86400) / 3600)).padStart(2, '0');
-                document.getElementById('t3-m').textContent = String(Math.floor((total3 % 3600) / 60)).padStart(2, '0');
-                document.getElementById('t3-s').textContent = String(total3 % 60).padStart(2, '0');
-            }
-        }
-        setInterval(updateCountdowns, 1000);
+        // Tournament countdowns are now driven by the live admin data.
 
         // ========== ANIMATED STATISTICS ==========
         const statNumbers = document.querySelectorAll('.stat-number[data-count]');
@@ -1948,21 +1732,179 @@
             });
         });
 
-        // ========== LIVE ONLINE COUNT ==========
-        const onlineCount = document.getElementById('onlineCount');
-
-        function updateOnlineCount() {
-            const base = 18457;
-            const variation = Math.floor(Math.random() * 100) - 50;
-            const newCount = Math.max(18000, base + variation);
-            onlineCount.textContent = newCount.toLocaleString();
-        }
-        setInterval(updateOnlineCount, 5000);
+        // No simulated player counts: homepage metrics come from published dashboard data.
 
         // ========== CONSOLE ==========
         console.log('%c🎮 SHORA GAMES LANDING PAGE', 'color: #00BFFF; font-size: 20px; font-weight: bold;');
         console.log('%c🎯 Play. Compete. Earn. Repeat.', 'color: #6C63FF; font-size: 14px;');
         console.log('%c⚡ Build v2.0 — Professional Icons Added', 'color: #A7B5C5; font-size: 12px;');
+    </script>
+
+
+    <script type="module">
+        const PUBLIC_CATALOG_API = "https://shora-admin-api.onrender.com/public/catalog";
+        let publicGames = [];
+        let publicTournaments = [];
+        const number = value => Number(value || 0).toLocaleString("en-US");
+        const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char]));
+        const safeHttpUrl = value => {
+            if (!value || typeof value !== "string") return "";
+            try {
+                const parsed = new URL(value, window.location.origin);
+                return ["https:", "http:"].includes(parsed.protocol) ? parsed.href : "";
+            } catch (_) { return ""; }
+        };
+        const normalizeCollection = value => {
+            if (!value || typeof value !== "object") return {};
+            if (value["shora-games"] && typeof value["shora-games"] === "object") {
+                const nested = value["shora-games"];
+                if (nested.games || nested.tournaments) return nested;
+            }
+            return value;
+        };
+        const getDemoUrl = game => {
+            const direct = safeHttpUrl(game.url);
+            if (direct) return direct;
+            const name = String(game.name || "").toLowerCase();
+            const id = encodeURIComponent(game.id);
+            if (name.includes("ninja")) return "game-wrapper.html?demo=true&game=" + id;
+            if (name.includes("flappy")) return "flappybird-wrapper.html?demo=true&game=" + id;
+            return "";
+        };
+        const formatRwf = value => number(value) + " RWF";
+        const setText = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
+
+        function renderGames() {
+            const grid = document.getElementById("publicGamesGrid");
+            const games = publicGames.filter(game => game && game.status !== "inactive" && game.status !== "deleted");
+            const demos = games.filter(game => !!getDemoUrl(game));
+            setText("metricGames", games.length);
+            setText("metricDemos", demos.length);
+            setText("heroGameCount", games.length);
+            const status = document.getElementById("gamesLiveStatus");
+            if (status) status.innerHTML = '<i class="fas fa-circle"></i> LIVE FROM SHORA DASHBOARD';
+            if (!games.length) {
+                grid.innerHTML = '<div class="dynamic-empty"><i class="fas fa-gamepad"></i><strong>THE GAME LIBRARY IS GETTING READY</strong><p>New games published by Shora will appear here automatically.</p></div>';
+                return;
+            }
+            grid.innerHTML = games.map(game => {
+                const image = safeHttpUrl(game.image);
+                const demoUrl = game.status === "active" ? getDemoUrl(game) : "";
+                const entryFee = Number(game.roundSettings?.entryFee ?? game.entryFee ?? 0);
+                const statusLabel = game.status === "maintenance" ? "MAINTENANCE" : "AVAILABLE";
+                return `
+                    <article class="dynamic-game-card">
+                        <div class="dynamic-game-art">
+                            ${image ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(game.name || "Shora game")}" loading="lazy">` : '<i class="fas fa-gamepad dynamic-game-placeholder"></i>'}
+                            <span class="dynamic-game-badge">${statusLabel}</span>
+                        </div>
+                        <div class="dynamic-game-body">
+                            <div class="dynamic-game-category">${escapeHTML(game.category || "ARCADE")}</div>
+                            <h3 title="${escapeHTML(game.name || "Untitled game")}">${escapeHTML(game.name || "Untitled game")}</h3>
+                            <p>${escapeHTML(game.description || "Jump in, learn the game and sharpen your skills.")}</p>
+                            <div class="dynamic-game-meta"><span><i class="fas fa-ticket"></i> Round entry</span><strong>${entryFee > 0 ? formatRwf(entryFee) : "See game details"}</strong></div>
+                            <div class="dynamic-card-actions">
+                                ${demoUrl ? `<a class="dynamic-demo-btn" href="${escapeHTML(demoUrl)}" target="_blank" rel="noopener noreferrer"><i class="fas fa-play"></i> PLAY DEMO</a>` : '<span class="dynamic-demo-btn disabled"><i class="fas fa-hourglass-half"></i> DEMO SOON</span>'}
+                                <a class="dynamic-login-btn" href="login.html" title="Sign in to compete"><i class="fas fa-trophy"></i></a>
+                            </div>
+                        </div>
+                    </article>`;
+            }).join("");
+        }
+
+        function countdownMarkup(tournament) {
+            const status = String(tournament.status || "soon").toLowerCase();
+            const target = status === "live"
+                ? (tournament.endTime || tournament.endsAt || "")
+                : (tournament.startAt || tournament.startTime || "");
+            if (!target) return '<div class="dynamic-countdown"><small>TOURNAMENT SCHEDULE</small><strong>' + (status === "live" ? "LIVE NOW" : status === "ended" ? "COMPLETED" : "START TIME TO BE ANNOUNCED") + '</strong></div>';
+            const timestamp = new Date(target).getTime();
+            if (!Number.isFinite(timestamp)) return '<div class="dynamic-countdown"><small>TOURNAMENT SCHEDULE</small><strong>TIME TO BE CONFIRMED</strong></div>';
+            return '<div class="dynamic-countdown" data-countdown="' + timestamp + '" data-countdown-label="' + (status === "live" ? "ENDS IN" : "STARTS IN") + '"><small>' + (status === "live" ? "ENDS IN" : "STARTS IN") + '</small><strong>--:--:--</strong></div>';
+        }
+
+        function renderTournaments() {
+            const grid = document.getElementById("publicTournamentsGrid");
+            const tournaments = publicTournaments.filter(t => t && !["ended", "deleted", "cancelled"].includes(String(t.status || "").toLowerCase()));
+            setText("metricTournaments", tournaments.length);
+            setText("heroTournamentCount", tournaments.length);
+            const statusEl = document.getElementById("tournamentsLiveStatus");
+            if (statusEl) statusEl.innerHTML = '<i class="fas fa-circle"></i> LIVE FROM SHORA DASHBOARD';
+            if (!tournaments.length) {
+                grid.innerHTML = '<div class="dynamic-empty"><i class="fas fa-trophy"></i><strong>NO OPEN TOURNAMENTS RIGHT NOW</strong><p>Check back soon. New tournaments will appear here when published.</p></div>';
+                return;
+            }
+            grid.innerHTML = tournaments.map(tournament => {
+                const image = safeHttpUrl(tournament.image);
+                const status = String(tournament.status || "soon").toLowerCase();
+                const label = status === "live" ? "LIVE NOW" : status === "ended" ? "COMPLETED" : "UPCOMING";
+                const fee = Number(tournament.entryFee || 0);
+                const prize = Number(tournament.prizePool || 0);
+                const current = Number(tournament.currentPlayers || Object.keys(tournament.players || {}).length || 0);
+                const maximum = Number(tournament.maxPlayers || 0);
+                const percent = maximum > 0 ? Math.min(100, Math.round(current / maximum * 100)) : 0;
+                return `
+                    <article class="dynamic-tournament-card">
+                        <div class="dynamic-tournament-art">
+                            ${image ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(tournament.name || "Tournament")}" loading="lazy">` : '<i class="fas fa-trophy"></i>'}
+                            <span class="dynamic-tournament-status">${label}</span>
+                        </div>
+                        <div class="dynamic-tournament-content">
+                            <h3>${escapeHTML(tournament.name || "Shora Tournament")}</h3>
+                            <p>${escapeHTML(tournament.description || ("Compete in " + (tournament.game || "this Shora challenge") + " and test your skills."))}</p>
+                            <div class="tournament-facts">
+                                <div class="tournament-fact"><small>Entry fee</small><strong>${fee ? formatRwf(fee) : "Free"}</strong></div>
+                                <div class="tournament-fact"><small>Prize pool</small><strong>${prize ? formatRwf(prize) : "TBA"}</strong></div>
+                            </div>
+                            ${countdownMarkup(tournament)}
+                            ${maximum ? `<div class="dynamic-game-meta"><span><i class="fas fa-users"></i> ${number(current)} / ${number(maximum)} players</span><strong>${percent}%</strong></div><div class="tournament-progress"><span style="width:${percent}%"></span></div>` : ""}
+                            <div class="dynamic-card-actions"><a class="dynamic-demo-btn" href="login.html"><i class="fas fa-bolt"></i> SIGN IN TO JOIN</a></div>
+                        </div>
+                    </article>`;
+            }).join("");
+            updateCountdowns();
+        }
+
+        function updateCountdowns() {
+            document.querySelectorAll("[data-countdown]").forEach(el => {
+                const seconds = Math.max(0, Math.floor((Number(el.dataset.countdown) - Date.now()) / 1000));
+                const days = Math.floor(seconds / 86400);
+                const hours = Math.floor((seconds % 86400) / 3600);
+                const minutes = Math.floor((seconds % 3600) / 60);
+                const secs = seconds % 60;
+                const value = days > 0
+                    ? `${days}d ${String(hours).padStart(2,"0")}h ${String(minutes).padStart(2,"0")}m`
+                    : `${String(hours).padStart(2,"0")}:${String(minutes).padStart(2,"0")}:${String(secs).padStart(2,"0")}`;
+                const strong = el.querySelector("strong");
+                if (strong) strong.textContent = seconds === 0 ? "TIME REACHED" : value;
+            });
+        }
+        setInterval(updateCountdowns, 1000);
+
+        async function loadPublicCatalog() {
+            try {
+                const response = await fetch(PUBLIC_CATALOG_API, { cache: "no-store" });
+                if (!response.ok) throw new Error("Catalogue API returned HTTP " + response.status);
+                const catalog = await response.json();
+                publicGames = Array.isArray(catalog.games) ? catalog.games : [];
+                publicTournaments = Array.isArray(catalog.tournaments) ? catalog.tournaments : [];
+                renderGames();
+                renderTournaments();
+            } catch (error) {
+                console.error("Public catalogue could not be loaded:", error);
+                const gameGrid = document.getElementById("publicGamesGrid");
+                const tournamentGrid = document.getElementById("publicTournamentsGrid");
+                gameGrid.innerHTML = '<div class="dynamic-empty"><i class="fas fa-cloud-exclamation"></i><strong>GAME LIBRARY TEMPORARILY UNAVAILABLE</strong><p>Please refresh in a moment. Shora is reconnecting to its public catalogue.</p></div>';
+                tournamentGrid.innerHTML = '<div class="dynamic-empty"><i class="fas fa-cloud-exclamation"></i><strong>TOURNAMENTS TEMPORARILY UNAVAILABLE</strong><p>Please check back shortly.</p></div>';
+                const gameStatus = document.getElementById("gamesLiveStatus");
+                const tournamentStatus = document.getElementById("tournamentsLiveStatus");
+                if (gameStatus) gameStatus.textContent = "RECONNECTING";
+                if (tournamentStatus) tournamentStatus.textContent = "RECONNECTING";
+            }
+        }
+
+        loadPublicCatalog();
+        setInterval(loadPublicCatalog, 60000);
     </script>
 
 </body>
