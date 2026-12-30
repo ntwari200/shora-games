@@ -975,6 +975,11 @@
         clearErrors();
     };
 
+    // Respect the entry point used by the homepage navigation.
+    // login.html#register opens the registration form; #login opens sign-in.
+    const requestedAuthTab = window.location.hash.toLowerCase() === '#register' ? 'register' : 'login';
+    window.switchTab(requestedAuthTab);
+
 
     // =========================================
     // REGISTER ACCOUNT
