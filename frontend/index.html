@@ -1800,7 +1800,7 @@
             }
             grid.innerHTML = games.map(game => {
                 const image = safeHttpUrl(game.image);
-                const demoUrl = getDemoUrl(game);
+                const demoUrl = game.status === "active" ? getDemoUrl(game) : "";
                 const entryFee = Number(game.roundSettings?.entryFee ?? game.entryFee ?? 0);
                 const statusLabel = game.status === "maintenance" ? "MAINTENANCE" : "AVAILABLE";
                 return `
