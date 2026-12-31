@@ -13,6 +13,11 @@ These tables are for Games only. Tournament tables and tournament workflows are 
 2. Lock/finalize a round using a Neon transaction and a unique `(game_id, round_id)` key.
 3. Read the authoritative participation/score records, verify the round deadline, freeze settings and participant data, and calculate results.
 4. Insert the result snapshot and settlement entries in one Neon transaction. Repeated finalization requests must return the existing result and must not create additional entries.
+
+## Calculation rules
+- All amounts are integer testing credits. Platform fee uses floor rounding; per-rank prize allocations use floor rounding, so any unused fraction remains unallocated rather than overspending.
+- Ties share the combined configured percentages of the rank positions they occupy. Any indivisible one-credit remainder is assigned deterministically in ascending UID order.
+- Participation bonuses are funded from the prize pool before winner allocations. The existing admin 5% bonus-pool calculation and 50-credit per-player cap are retained, with an additional hard cap to keep total credits within collected fees.
 5. Apply wallet credits through a single authoritative wallet ledger. Mark each settlement entry applied only after the wallet transaction succeeds.
 6. Update `game_latest_round_results` in the same result-publication transaction; preserve all previous results.
 
