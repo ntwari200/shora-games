@@ -418,7 +418,8 @@
                 demo: params.get('demo') === 'true',
                 game: params.get('game'),
                 roundId: params.get('roundId'),
-                roundEnd: params.get('roundEnd')
+                roundEnd: params.get('roundEnd'),
+                serverTime: params.get('serverTime')
             };
         }
 
@@ -426,6 +427,8 @@
 
         // Derive round metadata only after URL parameters have been initialized.
         const roundEndTimestamp = params.roundEnd ? new Date(params.roundEnd).getTime() : NaN;
+        const wrapperServerTime = params.serverTime ? Date.parse(params.serverTime) : NaN;
+        const wrapperClockOffsetMs = Number.isFinite(wrapperServerTime) ? wrapperServerTime - Date.now() : 0;
         const isCompetitionReady = !params.demo && !!params.user && !!params.game &&
             !!params.roundId && Number.isFinite(roundEndTimestamp);
 
@@ -645,7 +648,7 @@
             if (params.demo) { timerEl.textContent = 'No limit'; return; }
             if (!Number.isFinite(roundEndTimestamp)) { timerEl.textContent = '--:--'; return; }
             const updateRoundCountdown = () => {
-                const remaining = Math.max(0, Math.ceil((roundEndTimestamp - Date.now()) / 1000));
+                const remaining = Math.max(0, Math.ceil((roundEndTimestamp - (Date.now() + wrapperClockOffsetMs)) / 1000));
                 const hours = Math.floor(remaining / 3600);
                 const minutes = Math.floor((remaining % 3600) / 60);
                 const seconds = remaining % 60;
