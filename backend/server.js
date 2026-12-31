@@ -64,28 +64,6 @@ app.use('/api', createWalletRouter({ pool, admin, firebaseDb }));
 // HELPER FUNCTIONS
 // ============================================
 
-async function getUserFromFirebase(uid) {
-    if (!firebaseDb) return null;
-    try {
-        const snapshot = await firebaseDb.ref(`users/${uid}`).once('value');
-        return snapshot.exists() ? snapshot.val() : null;
-    } catch (error) {
-        console.error('Error fetching user:', error);
-        return null;
-    }
-}
-
-async function updateUserBalance(uid, newBalance) {
-    if (!firebaseDb) return false;
-    try {
-        await firebaseDb.ref(`users/${uid}/balance`).set(newBalance);
-        return true;
-    } catch (error) {
-        console.error('Error updating balance:', error);
-        return false;
-    }
-}
-
 // ===== RECALCULATE POSITIONS =====
 async function recalculatePositions(tournamentId) {
     try {
@@ -263,85 +241,8 @@ app.post('/api/tournaments', async (req, res) => {
     }
 });
 
-// Join tournament
-app.post('/api/tournaments/:id/join', async (req, res) => {
-    const { id } = req.params;
-    const { user_id, username, phone } = req.body;
-
-    if (!user_id || !username) {
-        return res.status(400).json({ error: 'user_id and username required' });
-    }
-
-    try {
-        const tournamentResult = await pool.query(
-            'SELECT * FROM tournaments WHERE id = $1 AND status = $2',
-            [id, 'live']
-        );
-
-        if (tournamentResult.rows.length === 0) {
-            return res.status(400).json({ error: 'Tournament not available' });
-        }
-
-        const tournament = tournamentResult.rows[0];
-
-        const existingPlayer = await pool.query(
-            'SELECT * FROM tournament_players WHERE tournament_id = $1 AND user_id = $2',
-            [id, user_id]
-        );
-
-        if (existingPlayer.rows.length > 0) {
-            return res.status(400).json({ error: 'Already joined' });
-        }
-
-        const playerCount = await pool.query(
-            'SELECT COUNT(*) FROM tournament_players WHERE tournament_id = $1',
-            [id]
-        );
-
-        if (parseInt(playerCount.rows[0].count) >= tournament.max_players) {
-            return res.status(400).json({ error: 'Tournament is full' });
-        }
-
-        // Check balance in Firebase
-        const userData = await getUserFromFirebase(user_id);
-        if (!userData) {
-            return res.status(404).json({ error: 'User not found' });
-        }
-
-        const balance = userData.balance || 0;
-        const entryFee = tournament.entry_fee || 100;
-
-        if (balance < entryFee) {
-            return res.status(400).json({ 
-                error: 'Insufficient balance', 
-                required: entryFee, 
-                available: balance 
-            });
-        }
-
-        // Deduct entry fee
-        await updateUserBalance(user_id, balance - entryFee);
-
-        // Add player
-        const result = await pool.query(
-            `INSERT INTO tournament_players (
-                tournament_id, user_id, username, phone, joined_at
-            ) VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
-            RETURNING *`,
-            [id, user_id, username, phone || '']
-        );
-
-        res.json({
-            success: true,
-            player: result.rows[0],
-            balance: balance - entryFee
-        });
-
-    } catch (err) {
-        console.error('Error joining tournament:', err);
-        res.status(500).json({ error: err.message });
-    }
-});
+// Tournament joining is handled by the authenticated shared-wallet router
+// registered above. The legacy Firebase-balance join route was removed.
 
 // ===== SUBMIT SCORE - CLEAN VERSION =====
 app.post('/api/rankings/submit', async (req, res) => {
