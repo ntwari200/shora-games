@@ -404,6 +404,7 @@
         let messageListener = null;
         let gameOverReceived = false;
         let scoreSaveRequested = false;
+        let roundTimeoutSent = false;
         // ========================================
         // GET URL PARAMETERS
         // ========================================
@@ -504,7 +505,7 @@
             const iframe = document.getElementById('gameIframe');
             if (iframe && iframe.contentWindow) {
                 try {
-                    iframe.contentWindow.postMessage(data, '*');
+                    iframe.contentWindow.postMessage(data, window.location.origin);
                     console.log('📤 Sent to game:', data);
                 } catch (e) {
                     console.log('⚠️ Could not send message to game:', e.message);
@@ -550,11 +551,6 @@
                     }
                     if (!isCompetitionReady) {
                         document.getElementById('gameStatusText').textContent = 'Score Not Saved · Invalid Round';
-                        break;
-                    }
-                    if (Date.now() >= roundEndTimestamp) {
-                        document.getElementById('gameStatusText').textContent = 'Round Ended · Score Not Saved';
-                        showToast('This round has ended. Your score was not submitted.', 'error');
                         break;
                     }
                     if (!scoreSaveRequested && window.opener && !window.opener.closed) {
@@ -658,8 +654,12 @@
                     ? `${String(hours).padStart(2,'0')}:${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`
                     : `${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`;
                 if (remaining === 0) {
-                    document.getElementById('gameStatusText').textContent = 'Round Ended';
+                    document.getElementById('gameStatusText').textContent = 'Round Ended · Finalizing Score';
                     if (timerInterval) clearInterval(timerInterval);
+                    if (!params.demo && !roundTimeoutSent) {
+                        roundTimeoutSent = true;
+                        sendMessageToGame({ type: 'roundTimeout' });
+                    }
                 }
             };
             updateRoundCountdown();
@@ -671,6 +671,10 @@
         // ========================================
 
         function restartGame() {
+            if (!params.demo && (gameOverReceived || roundTimeoutSent)) {
+                showToast('Your one competition attempt has ended. Play Again is disabled.', 'warning');
+                return;
+            }
             console.log('🔄 Restarting game...');
             
             // Send restart message to game
