@@ -1558,7 +1558,8 @@
                 const wrapperUrl = getGameWrapperUrl(game);
                 const gameUrl = wrapperUrl + '?game=' + encodeURIComponent(gameId) + '&user=' +
                     encodeURIComponent(currentUser.uid) + '&round=' + encodeURIComponent(round.roundNumber) +
-                    '&roundId=' + encodeURIComponent(roundId) + '&roundEnd=' + encodeURIComponent(round.endTime);
+                    '&roundId=' + encodeURIComponent(roundId) + '&roundEnd=' + encodeURIComponent(round.endTime) +
+                    '&serverTime=' + encodeURIComponent(new Date(Date.now() + serverClockOffsetMs).toISOString());
                 popup.location.replace(gameUrl);
                 showToast('🎮 Your one competition attempt is starting. Good luck!', 'success');
                 processGames(latestGamesSnapshot);
