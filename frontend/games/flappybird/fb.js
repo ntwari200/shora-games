@@ -6,7 +6,6 @@ var animation, death, deathAnim;
 var pipes = [], pipesDir = [], pipeSt, pipeNumber;
 var score, maxScore;
 var dropSpeed;
-var flashlight_switch = false, hidden_switch = false;
 var mode, delta;
 var wechat = false;
 var playend = false, playdata = [];
@@ -117,7 +116,7 @@ var deathAnimation = function(){
         playend = true;
         playdata = [mode, score];
         if(window.window.WeixinApi && window.WeixinJSBridge) {
-            //alert("您在 " + ["easy", "normal", "hard"][mode] + " 模式中取得 " + score + " 分，右上角分享成绩到朋友圈吧~");
+            //alert("您在 " + "Hard" + " 模式中取得 " + score + " 分，右上角分享成绩到朋友圈吧~");
         }
     }
 	ctx.drawImage(ready, width / 2 - 57, height / 2 + 10);
@@ -242,10 +241,6 @@ var drawCanvas = function(){
 		}
 	}
 	drawLand();
-	if(flashlight_switch)
-		drawShadow();
-	else if(hidden_switch)
-		drawHidden();
 	drawBird();
 	drawScore();
 }
@@ -274,64 +269,14 @@ var jump = function(){
 		}
 		anim();
 	}
-	if(mode == 0)
-		birdV = 6;
-	else if(mode == 1)
-		birdV = 6;
-	else
-		birdV = 6;
-}
-
-var easy, normal, hard;
-
-function easyMode(){
-	easy.style["box-shadow"] = "0 0 0 2px #165CF3";
-	normal.style["box-shadow"] = "";
-	hard.style["box-shadow"] = "";
-	clearInterval(animation);
-	dropSpeed = 0.3;
-	mode = 0;
-	delta = 100;
-	initCanvas();
-}
-
-function normalMode(){
-	easy.style["box-shadow"] = "";
-	normal.style["box-shadow"] = "0 0 0 2px #165CF3";
-	hard.style["box-shadow"] = "";
-	clearInterval(animation);
-	dropSpeed = 0.3;
-	mode = 1;
-	delta = 0;
-	initCanvas();
-}
-
-function hardMode(){
-	easy.style["box-shadow"] = "";
-	normal.style["box-shadow"] = "";
-	hard.style["box-shadow"] = "0 0 0 2px #165CF3";
-	clearInterval(animation);
-	dropSpeed = 0.3;
-	mode = 2;
-	delta = 0;
-	initCanvas();
-}
-
-function flashlight(){
-	document.getElementById("flashlight").style.background = ["red", "rgba(255, 255, 255, 0.6)"][+flashlight_switch];
-	flashlight_switch ^= 1;
-}
-
-function hidden(){
-	document.getElementById("hidden").style.background = ["red", "rgba(255, 255, 255, 0.6)"][+hidden_switch];
-	hidden_switch ^= 1;
+	birdV = 6;
 }
 
 window.onload = function(){
     //document.addEventListener("touchend", function(e) { e.preventDefault(); }, false);
-    mode = 0;
+    mode = 2;
     score = 0;
-    playdata = [0, 0];
+    playdata = [2, 0];
     if(window.window.WeixinApi || window.WeixinJSBridge) {
         wechat = true;
         WeixinApi.ready(function(Api) {
@@ -342,17 +287,14 @@ window.onload = function(){
                 "imgWidth": '200',
                 "imgHeight": '200',
                 "link" : 'http://shud.in/flappybird',
-                "desc" : 'Easy / Normal / Hard 三种难度, Flappy Bird 网页版',
+                "desc" : 'Play Flappy Bird on Shora Games.',
                 "title" : "Flappy Bird"
             };
 
             var wxCallbacks = {
                 ready : function() {
                     wxData["title"] = 'Flappy Bird';
-                    if(flashlight_switch)
-                        wxData["desc"] = '我刚刚开启 flashlight, 在 ' + ["easy", "normal", "hard"][playdata[0]] + ' 下取得 ' + playdata[1] + ' 分, 你也来试试吧！';
-                    else
-                        wxData["desc"] = '我刚刚在 ' + ["easy", "normal", "hard"][playdata[0]] + ' 下取得 ' + playdata[1] + ' 分, 你也来试试吧！';
+                    wxData["desc"] = "I scored " + playdata[1] + " on Hard mode at Shora Games. Play now!";
                 },
                 cancel : function(resp) {
                 },
@@ -381,16 +323,9 @@ window.onload = function(){
     }
 	maxScore = 0;
 	dropSpeed = 0.3;
-	mode = 0;
-	delta = 100;
+	mode = 2;
+	delta = 0;
 	initCanvas();
-	easy = document.getElementById("easy");
-    easy.onclick = easyMode;
-	normal = document.getElementById("normal");
-    normal.onclick = normalMode;
-	hard = document.getElementById("hard");
-    hard.onclick = hardMode;
-	document.getElementById("flashlight").onclick = flashlight;
 	//document.getElementById("hidden").onclick = hidden;
 	window.onresize = function() {
 		canvas.width = width = window.innerWidth;
