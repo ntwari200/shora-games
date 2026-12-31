@@ -852,7 +852,7 @@ onAuthStateChanged(auth, async (user) => {
         const SHORA_API_BASE = 'https://shora-backend.onrender.com/api';
 
         async function loadTestingWallet(user) {
-            const token = await user.getIdToken();
+            const token = await user.getIdToken(true);
 
             const bootstrapResponse = await fetch(`${SHORA_API_BASE}/users/bootstrap`, {
                 method: 'POST',
