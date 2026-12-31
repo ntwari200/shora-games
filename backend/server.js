@@ -424,7 +424,7 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
             if (!chargedJoins.length) { await client.query('COMMIT'); continue; }
             const attemptsResult = await client.query(
                 `SELECT user_id, score FROM game_round_attempts
-                 WHERE game_id = $1 AND round_id = $2 AND status = 'submitted'`,
+                 WHERE game_id = $1 AND round_id = $2 AND status IN ('submitted', 'score_pending') AND score IS NOT NULL`,
                 [dueRound.game_id, dueRound.round_id]
             );
             const scores = new Map(attemptsResult.rows.map(row => [row.user_id, Number(row.score)]));
