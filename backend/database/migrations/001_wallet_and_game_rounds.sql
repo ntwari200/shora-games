@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS game_rounds (
     opens_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     closes_at TIMESTAMPTZ NOT NULL,
     finalized_at TIMESTAMPTZ,
-    paid_entry_total BIGINT NOT NULL DEFAULT 0 CHECK (eligible_entry_total >= 0),
+    paid_entry_total BIGINT NOT NULL DEFAULT 0 CHECK (paid_entry_total >= 0),
     platform_fee_amount BIGINT NOT NULL DEFAULT 0 CHECK (platform_fee_amount >= 0),
     distributable_prize_pool BIGINT NOT NULL DEFAULT 0 CHECK (distributable_prize_pool >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
