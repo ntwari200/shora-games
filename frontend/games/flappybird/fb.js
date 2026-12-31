@@ -10,6 +10,26 @@ var mode, delta;
 var wechat = false;
 var playend = false, playdata = [];
 var wxData;
+var shoraAttemptStarted = false;
+var shoraGameOverReported = false;
+
+// Report game lifecycle events to the same-origin Shora wrapper.
+var sendShoraGameEvent = function(type){
+	if(window.parent && window.parent !== window){
+		window.parent.postMessage({
+			type: type,
+			score: Math.max(0, Math.floor(Number(score) || 0)),
+			game: 'flappybird',
+			difficulty: 'hard'
+		}, window.location.origin);
+	}
+};
+
+var reportShoraGameOver = function(){
+	if(!shoraAttemptStarted || shoraGameOverReported) return;
+	shoraGameOverReported = true;
+	sendShoraGameEvent('gameOver');
+};
 
 var clearCanvas = function(){
 	ctx.fillStyle = '#4EC0CA';
@@ -178,8 +198,10 @@ var drawBird = function(){
 		clearInterval(animation);
 		death = 1;
 	}
-	if(death)
+	if(death){
+		reportShoraGameOver();
 		deathAnimation();
+	}
 }
 
 var drawScore = function(){
@@ -267,6 +289,9 @@ var jump = function(){
 			pipes.push(Math.floor(Math.random() * (height - 300 - delta) + 10));
 			pipesDir.push((Math.random() > 0.5));
 		}
+		shoraAttemptStarted = true;
+		shoraGameOverReported = false;
+		sendShoraGameEvent('gameStarted');
 		anim();
 	}
 	birdV = 6;
