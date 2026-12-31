@@ -948,12 +948,8 @@
             let targetTime;
             let isLive = false;
             
-            if (round.isOpen) {
-                // Round is open - countdown to start
-                targetTime = round.startTime;
-                isLive = true;
-            } else if (round.isActive) {
-                // Round is active - countdown to end
+            if (round.isOpen || round.isActive) {
+                // An open round remains joinable until its actual end boundary.
                 targetTime = round.endTime;
                 isLive = true;
             } else {
