@@ -1498,6 +1498,11 @@
                 return;
             }
 
+            if (activeGameWindow && !activeGameWindow.closed) {
+                activeGameWindow.focus();
+                showToast('Your competition game is already open.', 'info');
+                return;
+            }
             // Open synchronously from the click gesture so the browser does not block the popup.
             const popup = window.open('about:blank', '_blank');
             if (!popup) { showToast('⚠️ Please allow pop-ups for this site', 'error'); return; }
