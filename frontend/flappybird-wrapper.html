@@ -55,7 +55,7 @@
             color: #00BFFF;
         }
 
-        .game-topbar .game-title span {
+        .game-topbar .game-title > span:first-of-type {
             background: linear-gradient(90deg, #00BFFF, #6C63FF);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
@@ -343,7 +343,7 @@
             </div>
             <div class="stat-item">
                 <i class="fas fa-clock"></i>
-                Round ends in: <span class="value" id="liveTimer">--:--</span>
+                <span id="timerLabel">Round ends in:</span> <span class="value" id="liveTimer">--:--</span>
             </div>
         </div>
         <button class="close-btn" onclick="exitGame()">
@@ -436,6 +436,7 @@
             const modeBadge = document.getElementById('modeBadge');
             if (params.demo) {
                 modeBadge.textContent = 'DEMO MODE · NO SCORE SAVING';
+                document.getElementById('timerLabel').textContent = 'Practice timer:';
             } else {
                 modeBadge.textContent = 'COMPETITION MODE';
                 modeBadge.classList.add('competition');
@@ -644,7 +645,7 @@
         function startTimer() {
             if (timerInterval) clearInterval(timerInterval);
             const timerEl = document.getElementById('liveTimer');
-            if (params.demo) { timerEl.textContent = 'DEMO'; return; }
+            if (params.demo) { timerEl.textContent = 'No limit'; return; }
             if (!Number.isFinite(roundEndTimestamp)) { timerEl.textContent = '--:--'; return; }
             const updateRoundCountdown = () => {
                 const remaining = Math.max(0, Math.ceil((roundEndTimestamp - Date.now()) / 1000));
