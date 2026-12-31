@@ -110,3 +110,20 @@ test('clamps unsafe short durations to five minutes and defaults missing duratio
     assert.equal(Date.parse(tooShort.endTime) - Date.parse(tooShort.startTime), 300000);
     assert.equal(Date.parse(missing.endTime) - Date.parse(missing.startTime), 900000);
 });
+
+test('preserves the in-progress legacy round only until its end at rollout cutover', () => {
+    const game = { roundSettings: { duration: 15 } };
+    const cutover = '2026-12-31T00:07:00.000Z';
+
+    const activeLegacy = resolveGameRound({
+        gameId: 'flappybird', game, legacyIdCutoverAt: cutover,
+        now: Date.parse('2026-12-31T00:07:00.000Z')
+    });
+    const nextCanonical = resolveGameRound({
+        gameId: 'flappybird', game, legacyIdCutoverAt: cutover,
+        now: Date.parse('2026-12-31T00:15:00.000Z')
+    });
+
+    assert.equal(activeLegacy.roundId, 'round_9');
+    assert.equal(nextCanonical.roundId, 'round_flappybird_1798676100000');
+});
