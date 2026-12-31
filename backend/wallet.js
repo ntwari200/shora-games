@@ -146,16 +146,149 @@ function createWalletRouter({ pool, admin, firebaseDb }) {
         }
     });
 
-    // Tournament join changes only the wallet/entry transaction path.
-    // Tournament scoring, ranking, prize rules, and lifecycle remain unchanged.
+    // Tournament entry keeps Firebase as the tournament catalogue/player display,
+    // while PostgreSQL is authoritative for the shared testing wallet.
+    // A durable operation record makes the cross-database join retryable.
+    async function addTournamentPlayerInFirebase(tournamentId, uid, playerData, operationKey) {
+        if (!firebaseDb) throw new Error('Firebase database unavailable');
+
+        const tournamentRef = firebaseDb.ref('tournaments/' + tournamentId);
+        const result = await tournamentRef.transaction((current) => {
+            if (!current || current.status !== 'live' || current.locked === true) return;
+
+            const players = current.players && typeof current.players === 'object'
+                ? current.players
+                : {};
+            const existing = players[uid];
+
+            if (existing) {
+                if (existing.walletOperationId === operationKey) return current;
+                return;
+            }
+
+            const capacity = safeInteger(current.maxPlayers, 50);
+            if (Object.keys(players).length >= capacity) return;
+
+            players[uid] = playerData;
+            current.players = players;
+            current.currentPlayers = Object.keys(players).length;
+            current.updatedAt = playerData.joinedAt;
+            return current;
+        }, undefined, false);
+
+        const latest = result.snapshot && result.snapshot.val();
+        const savedPlayer = latest && latest.players && latest.players[uid];
+
+        return {
+            success: !!savedPlayer && savedPlayer.walletOperationId === operationKey,
+            tournament: latest
+        };
+    }
+
+    async function refundPendingTournamentJoin(uid, tournamentId, operationKey) {
+        const refundClient = await pool.connect();
+
+        try {
+            await refundClient.query('BEGIN');
+
+            const operationResult = await refundClient.query(
+                "SELECT * FROM wallet_operations WHERE idempotency_key = $1 FOR UPDATE",
+                [operationKey]
+            );
+
+            if (operationResult.rows.length === 0 || operationResult.rows[0].status !== 'pending') {
+                await refundClient.query('ROLLBACK');
+                return;
+            }
+
+            const operation = operationResult.rows[0];
+            const amount = Number(operation.amount);
+
+            if (amount > 0) {
+                const walletResult = await refundClient.query(
+                    'SELECT balance FROM wallet_accounts WHERE user_id = $1 FOR UPDATE',
+                    [uid]
+                );
+
+                if (walletResult.rows.length === 0) {
+                    throw new Error('Wallet account missing during compensation');
+                }
+
+                const newBalance = Number(walletResult.rows[0].balance) + amount;
+
+                await refundClient.query(
+                    'UPDATE wallet_accounts SET balance = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2',
+                    [newBalance, uid]
+                );
+
+                await refundClient.query(
+                    "INSERT INTO wallet_transactions (user_id, transaction_type, direction, amount, balance_after, reference_type, reference_id, idempotency_key, metadata) VALUES ($1, 'tournament_refund', 'credit', $2, $3, 'tournament', $4, $5, $6::jsonb) ON CONFLICT (idempotency_key) DO NOTHING",
+                    [
+                        uid,
+                        amount,
+                        newBalance,
+                        tournamentId,
+                        'tournament-refund:' + tournamentId + ':' + uid,
+                        JSON.stringify({ reason: 'tournament_entry_reservation_failed' })
+                    ]
+                );
+            }
+
+            await refundClient.query(
+                "UPDATE wallet_operations SET status = 'refunded', updated_at = CURRENT_TIMESTAMP WHERE idempotency_key = $1",
+                [operationKey]
+            );
+
+            await refundClient.query('COMMIT');
+        } catch (error) {
+            await refundClient.query('ROLLBACK').catch(() => {});
+            console.error('Tournament join compensation failed:', error);
+            throw error;
+        } finally {
+            refundClient.release();
+        }
+    }
+
     router.post('/tournaments/:id/join', requireFirebaseUser, async (req, res) => {
         const tournamentId = req.params.id;
         const uid = req.authUser.uid;
+        const operationKey = 'tournament-entry:' + tournamentId + ':' + uid;
         const client = await pool.connect();
 
         try {
-            const profile = await readProfile(uid);
-            const authUser = await admin.auth().getUser(uid);
+            const existingOperation = await pool.query(
+                'SELECT status FROM wallet_operations WHERE idempotency_key = $1',
+                [operationKey]
+            );
+
+            if (existingOperation.rows.length > 0 && existingOperation.rows[0].status === 'completed') {
+                const balanceResult = await pool.query(
+                    'SELECT balance FROM wallet_accounts WHERE user_id = $1',
+                    [uid]
+                );
+                return res.json({
+                    success: true,
+                    alreadyJoined: true,
+                    balance: Number(balanceResult.rows[0].balance),
+                    currency: 'TEST_CREDITS'
+                });
+            }
+
+            if (!firebaseDb) {
+                return res.status(503).json({ error: 'Tournament service unavailable' });
+            }
+
+            const [tournamentSnapshot, profile, authUser] = await Promise.all([
+                firebaseDb.ref('tournaments/' + tournamentId).once('value'),
+                readProfile(uid),
+                admin.auth().getUser(uid)
+            ]);
+
+            if (!tournamentSnapshot.exists()) {
+                return res.status(404).json({ error: 'Tournament not found' });
+            }
+
+            const tournament = tournamentSnapshot.val();
             const username = String(
                 (profile && profile.username) ||
                 authUser.displayName ||
@@ -164,106 +297,160 @@ function createWalletRouter({ pool, admin, firebaseDb }) {
             const phone = String(
                 (profile && profile.phone) || authUser.phoneNumber || ''
             ).slice(0, 40);
+            const entryFee = safeInteger(tournament.entryFee, 100);
+            const joinedAt = new Date().toISOString();
+            const playerPayload = {
+                username: username,
+                joinedAt: joinedAt,
+                hasPlayed: false,
+                score: 0,
+                rank: 0,
+                paymentStatus: 'paid',
+                walletOperationId: operationKey
+            };
 
             await client.query('BEGIN');
 
-            const tournamentResult = await client.query(
-                'SELECT * FROM tournaments WHERE id = $1 AND status = $2 FOR UPDATE',
-                [tournamentId, 'live']
+            const operationResult = await client.query(
+                'SELECT * FROM wallet_operations WHERE idempotency_key = $1 FOR UPDATE',
+                [operationKey]
             );
 
-            if (tournamentResult.rows.length === 0) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ error: 'Tournament not available' });
-            }
+            let operation = operationResult.rows[0];
 
-            const tournament = tournamentResult.rows[0];
-            const existingPlayer = await client.query(
-                'SELECT 1 FROM tournament_players WHERE tournament_id = $1 AND user_id = $2',
-                [tournamentId, uid]
-            );
+            if (!operation) {
+                if (tournament.status !== 'live' || tournament.locked === true) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: 'Tournament is not open for joining' });
+                }
 
-            if (existingPlayer.rowCount > 0) {
-                await client.query('ROLLBACK');
-                return res.status(409).json({ error: 'Already joined' });
-            }
+                const players = tournament.players && typeof tournament.players === 'object'
+                    ? tournament.players
+                    : {};
 
-            const countResult = await client.query(
-                'SELECT COUNT(*)::int AS count FROM tournament_players WHERE tournament_id = $1',
-                [tournamentId]
-            );
+                if (players[uid]) {
+                    await client.query('ROLLBACK');
+                    return res.status(409).json({ error: 'Already joined this tournament' });
+                }
 
-            if (countResult.rows[0].count >= Number(tournament.max_players)) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ error: 'Tournament is full' });
-            }
+                const capacity = safeInteger(tournament.maxPlayers, 50);
+                if (Object.keys(players).length >= capacity) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: 'Tournament is full' });
+                }
 
-            const entryFee = safeInteger(tournament.entry_fee, 100);
-            const walletResult = await client.query(
-                'SELECT balance FROM wallet_accounts WHERE user_id = $1 FOR UPDATE',
-                [uid]
-            );
-
-            if (walletResult.rows.length === 0) {
-                await client.query('ROLLBACK');
-                return res.status(409).json({ error: 'Testing wallet not initialized. Sign out and sign in again.' });
-            }
-
-            const balance = Number(walletResult.rows[0].balance);
-            if (balance < entryFee) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({
-                    error: 'Insufficient testing credits',
-                    required: entryFee,
-                    available: balance
-                });
-            }
-
-            const newBalance = balance - entryFee;
-
-            if (entryFee > 0) {
-                await client.query(
-                    'UPDATE wallet_accounts SET balance = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2',
-                    [newBalance, uid]
+                const walletResult = await client.query(
+                    'SELECT balance FROM wallet_accounts WHERE user_id = $1 FOR UPDATE',
+                    [uid]
                 );
 
-                await client.query(
-                    `INSERT INTO wallet_transactions
-                     (user_id, transaction_type, direction, amount, balance_after,
-                      reference_type, reference_id, idempotency_key, metadata)
-                     VALUES ($1, 'tournament_entry', 'debit', $2, $3,
-                             'tournament', $4, $5, $6::jsonb)`,
+                if (walletResult.rows.length === 0) {
+                    await client.query('ROLLBACK');
+                    return res.status(409).json({ error: 'Testing wallet not initialized. Sign in again.' });
+                }
+
+                const balance = Number(walletResult.rows[0].balance);
+                if (balance < entryFee) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({
+                        error: 'Insufficient testing credits',
+                        required: entryFee,
+                        available: balance
+                    });
+                }
+
+                const newBalance = balance - entryFee;
+
+                if (entryFee > 0) {
+                    await client.query(
+                        'UPDATE wallet_accounts SET balance = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2',
+                        [newBalance, uid]
+                    );
+
+                    await client.query(
+                        "INSERT INTO wallet_transactions (user_id, transaction_type, direction, amount, balance_after, reference_type, reference_id, idempotency_key, metadata) VALUES ($1, 'tournament_entry', 'debit', $2, $3, 'tournament', $4, $5, $6::jsonb)",
+                        [
+                            uid,
+                            entryFee,
+                            newBalance,
+                            tournamentId,
+                            operationKey,
+                            JSON.stringify({ currency: 'TEST_CREDITS' })
+                        ]
+                    );
+                }
+
+                const insertedOperation = await client.query(
+                    "INSERT INTO wallet_operations (user_id, operation_type, reference_id, idempotency_key, amount, status, payload) VALUES ($1, 'tournament_join', $2, $3, $4, 'pending', $5::jsonb) RETURNING *",
                     [
                         uid,
-                        entryFee,
-                        newBalance,
                         tournamentId,
-                        'tournament-entry:' + tournamentId + ':' + uid,
-                        JSON.stringify({ currency: 'TEST_CREDITS' })
+                        operationKey,
+                        entryFee,
+                        JSON.stringify({ player: playerPayload, phone: phone })
                     ]
                 );
+
+                operation = insertedOperation.rows[0];
             }
 
-            const playerResult = await client.query(
-                `INSERT INTO tournament_players
-                 (tournament_id, user_id, username, phone, joined_at)
-                 VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
-                 RETURNING *`,
-                [tournamentId, uid, username, phone]
-            );
+            if (operation.status === 'refunded' || operation.status === 'failed') {
+                await client.query('ROLLBACK');
+                return res.status(409).json({ error: 'This tournament entry was cancelled and refunded.' });
+            }
 
             await client.query('COMMIT');
 
+            const storedPayload = operation.payload || {};
+            const storedPlayer = storedPayload.player || playerPayload;
+
+            let firebaseJoin;
+            try {
+                firebaseJoin = await addTournamentPlayerInFirebase(
+                    tournamentId,
+                    uid,
+                    storedPlayer,
+                    operationKey
+                );
+            } catch (firebaseError) {
+                console.error('Firebase tournament reservation failed:', firebaseError);
+                firebaseJoin = { success: false };
+            }
+
+            if (!firebaseJoin.success) {
+                // Re-check Firebase before refunding in case the transaction committed
+                // but the network response was lost.
+                const verifySnapshot = await firebaseDb.ref(
+                    'tournaments/' + tournamentId + '/players/' + uid
+                ).once('value');
+
+                const verifiedPlayer = verifySnapshot.val();
+                if (!verifiedPlayer || verifiedPlayer.walletOperationId !== operationKey) {
+                    await refundPendingTournamentJoin(uid, tournamentId, operationKey);
+                    return res.status(409).json({ error: 'Tournament entry could not be completed. Testing credits were refunded.' });
+                }
+            }
+
+            await pool.query(
+                "UPDATE wallet_operations SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE idempotency_key = $1 AND status = 'pending'",
+                [operationKey]
+            );
+
+            const finalBalance = await pool.query(
+                'SELECT balance FROM wallet_accounts WHERE user_id = $1',
+                [uid]
+            );
+
             return res.json({
                 success: true,
-                player: playerResult.rows[0],
-                balance: newBalance,
+                player: storedPlayer,
+                balance: Number(finalBalance.rows[0].balance),
                 currency: 'TEST_CREDITS'
             });
         } catch (error) {
             await client.query('ROLLBACK').catch(() => {});
             console.error('Tournament wallet join failed:', error);
-            return res.status(500).json({ error: 'Could not join tournament. No wallet debit was committed.' });
+            return res.status(500).json({ error: 'Could not complete tournament entry.' });
         } finally {
             client.release();
         }
