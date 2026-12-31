@@ -16,6 +16,9 @@ function createWalletRouter({ pool, admin, firebaseDb }) {
             }
 
             const decoded = await admin.auth().verifyIdToken(match[1]);
+            if (decoded.email && decoded.email_verified !== true) {
+                return res.status(403).json({ error: 'Verify your email before accessing the testing wallet.' });
+            }
             req.authUser = decoded;
             next();
         } catch (error) {
