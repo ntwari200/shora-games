@@ -343,7 +343,11 @@ app.get('/api/games/:gameId/results/history', async (req, res) => {
     const limit = Number.isSafeInteger(requested) ? Math.max(1, Math.min(50, requested)) : 10;
     try {
         const result = await pool.query(
-            `SELECT * FROM game_round_results WHERE game_id = $1
+            `SELECT * FROM game_round_results
+             WHERE game_id = $1
+               AND round_id <> (
+                   SELECT round_id FROM game_latest_round_results WHERE game_id = $1
+               )
              ORDER BY ended_at DESC LIMIT $2`,
             [req.params.gameId, limit]
         );
