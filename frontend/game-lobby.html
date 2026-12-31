@@ -907,9 +907,10 @@
                 const attemptStorageKey = currentRound?.roundId
                     ? 'shoraAttemptToken:' + id + ':' + currentRound.roundId
                     : '';
+                const resumableAttemptToken = attemptStorageKey ? sessionStorage.getItem(attemptStorageKey) : null;
                 const userHasPlayed = Boolean(currentRoundPlayerRecord?.hasPlayed === true ||
-                    currentRoundPlayerRecord?.attemptClaimed === true ||
-                    (attemptStorageKey && sessionStorage.getItem(attemptStorageKey)));
+                    currentRoundPlayerRecord?.attemptStartedAt ||
+                    (currentRoundPlayerRecord?.attemptClaimed === true && !resumableAttemptToken));
                 
                 games.push({
                     id: id,
@@ -1507,34 +1508,38 @@
                 const snapshot = await get(playerRef);
                 if (!snapshot.exists()) { popup.close(); showToast('Please join the round first!', 'error'); return; }
                 const player = snapshot.val() || {};
-                if (player.hasPlayed === true || player.attemptClaimed === true || sessionStorage.getItem(storageKey)) {
+                let attemptToken = sessionStorage.getItem(storageKey);
+                if (player.hasPlayed === true || player.attemptStartedAt || (player.attemptClaimed === true && !attemptToken)) {
                     popup.close();
                     showToast('Your one competition attempt has already been claimed or used.', 'error');
                     processGames(latestGamesSnapshot);
                     return;
                 }
 
-                const idToken = await currentUser.getIdToken();
-                const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) +
-                    '/rounds/' + encodeURIComponent(roundId) + '/attempt', {
-                    method: 'POST',
-                    headers: { 'Authorization': 'Bearer ' + idToken, 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                    body: JSON.stringify({})
-                });
-                const result = await response.json().catch(() => ({}));
-                if (!response.ok) {
-                    popup.close();
-                    if (result.code === 'ATTEMPT_ALREADY_USED') {
-                        showToast('Your one competition attempt has already been used.', 'error');
-                        refreshAuthoritativeRounds(latestGamesSnapshot);
-                    } else {
-                        showToast(result.error || 'Could not start your competition attempt.', 'error');
+                if (!attemptToken) {
+                    const idToken = await currentUser.getIdToken();
+                    const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) +
+                        '/rounds/' + encodeURIComponent(roundId) + '/attempt', {
+                        method: 'POST',
+                        headers: { 'Authorization': 'Bearer ' + idToken, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({})
+                    });
+                    const result = await response.json().catch(() => ({}));
+                    if (!response.ok) {
+                        popup.close();
+                        if (result.code === 'ATTEMPT_ALREADY_USED') {
+                            showToast('Your one competition attempt has already been used.', 'error');
+                            refreshAuthoritativeRounds(latestGamesSnapshot);
+                        } else {
+                            showToast(result.error || 'Could not start your competition attempt.', 'error');
+                        }
+                        return;
                     }
-                    return;
+                    if (!result.attemptToken) throw new Error('The server did not return an attempt token');
+                    attemptToken = result.attemptToken;
+                    sessionStorage.setItem(storageKey, attemptToken);
                 }
-                if (!result.attemptToken) throw new Error('The server did not return an attempt token');
-                attemptTokens[gameId + '/' + roundId] = result.attemptToken;
-                sessionStorage.setItem(storageKey, result.attemptToken);
+                attemptTokens[gameId + '/' + roundId] = attemptToken;
 
                 const gameKey = game.name.toLowerCase().replace(/\s/g, '');
                 sessionStorage.setItem(gameKey + 'FreshStart', 'true');
