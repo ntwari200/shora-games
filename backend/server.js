@@ -172,6 +172,74 @@ async function readAuthoritativeGameRound(gameId) {
     return { game, round, now };
 }
 
+// Reserve capacity in Neon, then debit the shared testing wallet with a Firebase
+// transaction that records an idempotency receipt in the same atomic user update.
+app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (req, res) => {
+    const { gameId, roundId } = req.params;
+    const uid = req.authUser.uid;
+    let client;
+    let joinRow;
+    try {
+        const { game, round, now } = await readAuthoritativeGameRound(gameId);
+        if (game.status !== 'active' || round.settings.enabled === false) return res.status(403).json({ error: 'This game is not accepting competition joins' });
+        if (round.roundId !== roundId) return res.status(409).json({ code: 'ROUND_CHANGED', error: 'This is not the current round' });
+        if (!round.isOpen || now >= round.endTimeMs) return res.status(410).json({ code: 'ROUND_ENDED', error: 'The round has ended' });
+        const entryFee = Number(round.settings.entryFee ?? 100);
+        const maxPlayers = Number(round.settings.maxPlayers ?? 50);
+        if (!Number.isSafeInteger(entryFee) || entryFee < 0 || !Number.isSafeInteger(maxPlayers) || maxPlayers < 1) return res.status(503).json({ error: 'Round entry settings are invalid' });
+        const playerRef = firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid);
+        const existingPlayer = await playerRef.once('value');
+        if (existingPlayer.exists()) return res.status(409).json({ code: 'ALREADY_JOINED', error: 'You already joined this round' });
+        client = await pool.connect();
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [gameId, roundId]);
+        const existingJoin = await client.query('SELECT * FROM game_round_joins WHERE game_id = $1 AND round_id = $2 AND user_id = $3 FOR UPDATE', [gameId, roundId, uid]);
+        if (existingJoin.rows.length) {
+            joinRow = existingJoin.rows[0];
+            if (Number(joinRow.entry_fee) !== entryFee) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'The round entry fee changed; refresh the lobby.' }); }
+            if (joinRow.status === 'joined') { await client.query('COMMIT'); return res.status(200).json({ joined: true, alreadyJoined: true, roundId, entryFee }); }
+        } else {
+            const playersSnapshot = await firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players').once('value');
+            const currentPlayers = playersSnapshot.exists() ? Object.keys(playersSnapshot.val() || {}).length : 0;
+            const pending = await client.query("SELECT COUNT(*)::int AS count FROM game_round_joins WHERE game_id = $1 AND round_id = $2 AND status IN ('reserved', 'charged')", [gameId, roundId]);
+            if (currentPlayers + Number(pending.rows[0].count) >= maxPlayers) { await client.query('ROLLBACK'); return res.status(409).json({ code: 'ROUND_FULL', error: 'This round is full' }); }
+            const inserted = await client.query('INSERT INTO game_round_joins (game_id, round_id, user_id, entry_fee) VALUES ($1, $2, $3, $4) RETURNING *', [gameId, roundId, uid, entryFee]);
+            joinRow = inserted.rows[0];
+        }
+        await client.query('COMMIT');
+        client.release();
+        client = null;
+        const userRef = firebaseDb.ref('users/' + uid);
+        const receiptKey = gameId + '__' + roundId;
+        const receiptAt = new Date().toISOString();
+        const walletTransaction = await userRef.transaction(current => {
+            if (!current) return;
+            const receipts = current.gameJoinReceipts || {};
+            if (receipts[receiptKey]) return current;
+            const balance = Number(current.balance);
+            if (!Number.isSafeInteger(balance) || balance < entryFee) return;
+            return { ...current, balance: balance - entryFee, gameJoinReceipts: { ...receipts, [receiptKey]: { gameId, roundId, entryFee, currency: 'TEST_CREDIT', joinedAt: receiptAt, joinId: String(joinRow.id) } } };
+        }, undefined, false);
+        const walletUser = walletTransaction.snapshot.val() || {};
+        const walletReceipt = walletUser.gameJoinReceipts?.[receiptKey];
+        if (!walletReceipt || String(walletReceipt.joinId) !== String(joinRow.id)) {
+            if (Number(walletUser.balance) < entryFee) return res.status(402).json({ code: 'INSUFFICIENT_BALANCE', error: 'Insufficient testing credits' });
+            return res.status(503).json({ error: 'Wallet receipt could not be confirmed. Retry safely.' });
+        }
+        await pool.query("UPDATE game_round_joins SET status = 'charged', charged_at = COALESCE(charged_at, NOW()) WHERE id = $1 AND status <> 'joined'", [joinRow.id]);
+        const playerData = { username: walletUser.username || 'Player', joinedAt: walletReceipt.joinedAt || receiptAt, entryFee, currency: 'TEST_CREDIT', joinId: String(joinRow.id), hasPlayed: false, score: 0 };
+        const playerTransaction = await playerRef.transaction(current => current || playerData);
+        const storedPlayer = playerTransaction.snapshot.val() || {};
+        if (String(storedPlayer.joinId || '') !== String(joinRow.id)) return res.status(409).json({ error: 'A different player record already exists for this round' });
+        await pool.query("UPDATE game_round_joins SET status = 'joined', joined_at = COALESCE(joined_at, NOW()) WHERE id = $1", [joinRow.id]);
+        return res.status(201).json({ joined: true, alreadyJoined: false, roundId, entryFee, balance: walletUser.balance });
+    } catch (error) {
+        if (client) { try { await client.query('ROLLBACK'); } catch (_) {} client.release(); }
+        if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+        console.error('Unable to join game round:', error);
+        return res.status(503).json({ error: 'Unable to complete the round join. Retry safely; duplicate charging is prevented.' });
+    }
+});
 app.post('/api/games/:gameId/rounds/:roundId/attempt', requireFirebaseUser, async (req, res) => {
     const { gameId, roundId } = req.params;
     const uid = req.authUser.uid;
