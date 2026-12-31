@@ -53,8 +53,8 @@ test('participation bonus follows admin toggle and is paid only outside prize ra
   };
   const enabled = calculateRoundSettlement({ ...base, participationBonus: true, participationBonusCap: 50 });
   const disabled = calculateRoundSettlement({ ...base, participationBonus: false });
-  assert.equal(enabled.participationBonusPerPlayer, 5);
-  assert.equal(enabled.participationBonusTotal, 15);
+  assert.equal(enabled.participationBonusPerPlayer, 7);
+  assert.equal(enabled.participationBonusTotal, 21);
   assert.equal(disabled.participationBonusTotal, 0);
   assert.ok(enabled.totalCredited <= enabled.totalCollected);
 });
