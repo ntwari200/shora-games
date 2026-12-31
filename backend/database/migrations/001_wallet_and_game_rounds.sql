@@ -156,4 +156,25 @@ INSERT INTO wallet_system_settings (singleton_id)
 VALUES (1)
 ON CONFLICT (singleton_id) DO NOTHING;
 
+-- Durable saga record for wallet operations that must also update Firebase.
+-- A retry can finish a pending operation without charging the player twice.
+CREATE TABLE IF NOT EXISTS wallet_operations (
+    id BIGSERIAL PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES wallet_accounts(user_id),
+    operation_type TEXT NOT NULL CHECK (operation_type IN ('tournament_join')),
+    reference_id TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    amount BIGINT NOT NULL CHECK (amount >= 0),
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'completed', 'refunded', 'failed')),
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, operation_type, reference_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_wallet_operations_pending
+    ON wallet_operations (status, created_at)
+    WHERE status = 'pending';
+
 COMMIT;
