@@ -1459,10 +1459,7 @@
                 // Reload games to update UI
                 loadGames();
 
-                // Auto-open game after joining
-                setTimeout(() => {
-                    playGame(gameId);
-                }, 1500);
+                // Ask the player to press Play Now; the click must synchronously open the popup.
 
             } catch (error) {
                 console.error('Error joining round:', error);
@@ -1568,7 +1565,8 @@
             const attemptToken = attemptTokens[attemptKey] || sessionStorage.getItem(storageKey);
             // After a lobby refresh the Window reference is lost, but the one-use
             // server token remains in this tab's session storage and is still required.
-            if (activeGameWindow && event.source !== activeGameWindow && !attemptToken) return;
+            if (activeGameWindow && event.source !== activeGameWindow) return;
+            if (!activeGameWindow && !attemptToken) return;
             const reject = (message) => {
                 try { event.source.postMessage({ type: 'competitionScoreSaveFailed', message }, window.location.origin); } catch (_) {}
             };
