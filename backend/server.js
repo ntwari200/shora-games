@@ -199,9 +199,18 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
             if (joinRow.status === 'joined') { await client.query('COMMIT'); return res.status(200).json({ joined: true, alreadyJoined: true, roundId, entryFee }); }
         } else {
             const playersSnapshot = await firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players').once('value');
-            const currentPlayers = playersSnapshot.exists() ? Object.keys(playersSnapshot.val() || {}).length : 0;
-            const pending = await client.query("SELECT COUNT(*)::int AS count FROM game_round_joins WHERE game_id = $1 AND round_id = $2 AND status IN ('reserved', 'charged')", [gameId, roundId]);
-            if (currentPlayers + Number(pending.rows[0].count) >= maxPlayers) { await client.query('ROLLBACK'); return res.status(409).json({ code: 'ROUND_FULL', error: 'This round is full' }); }
+            const players = playersSnapshot.val() || {};
+            const currentPlayers = Object.keys(players).length;
+            const pending = await client.query(
+                "SELECT user_id FROM game_round_joins WHERE game_id = $1 AND round_id = $2 AND status IN ('reserved', 'charged')",
+                [gameId, roundId]
+            );
+            // Pending reservations with Firebase placeholders are already counted above.
+            const pendingWithoutPlayer = pending.rows.filter(row => !players[row.user_id]).length;
+            if (currentPlayers + pendingWithoutPlayer >= maxPlayers) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({ code: 'ROUND_FULL', error: 'This round is full' });
+            }
             const inserted = await client.query('INSERT INTO game_round_joins (game_id, round_id, user_id, entry_fee) VALUES ($1, $2, $3, $4) RETURNING *', [gameId, roundId, uid, entryFee]);
             joinRow = inserted.rows[0];
         }
