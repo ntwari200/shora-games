@@ -504,7 +504,7 @@
                 </span>
                 <span class="balance-display">
                     <i class="fas fa-coins"></i>
-                    <span id="balanceDisplay">0</span> RWF
+                    <span id="balanceDisplay">0</span> TEST CREDITS
                 </span>
                 <button class="logout-btn" id="logoutBtn">
                     <i class="fas fa-sign-out-alt"></i> <span class="logout-text">Logout</span>
@@ -581,18 +581,18 @@
             <div class="stat-card">
                 <span class="stat-icon"><i class="fas fa-wallet"></i></span>
                 <div class="stat-label">Available Balance</div>
-                <div class="stat-number green" id="statBalance">0 RWF</div>
+                <div class="stat-number green" id="statBalance">0 TEST CREDITS</div>
                 <span class="stat-change up"><i class="fas fa-check-circle"></i> Ready to play</span>
             </div>
         </div>
 
         <!-- Quick Actions -->
         <div class="quick-actions">
-            <button class="btn btn-deposit" onclick="openModal('deposit')">
-                <i class="fas fa-arrow-down"></i> Deposit
+            <button class="btn btn-deposit" type="button" disabled title="Disabled during testing">
+                <i class="fas fa-lock"></i> Deposits Disabled
             </button>
-            <button class="btn btn-withdraw" onclick="openModal('withdraw')">
-                <i class="fas fa-arrow-up"></i> Withdraw
+            <button class="btn btn-withdraw" type="button" disabled title="Disabled during testing">
+                <i class="fas fa-lock"></i> Withdrawals Disabled
             </button>
             <button class="btn btn-games" onclick="window.location.href='/game-lobby.html'">
                 <i class="fas fa-gamepad"></i> Play Games
@@ -656,7 +656,7 @@
             <div class="sub" id="modalSub">Add funds to your account</div>
             <form id="modalForm" onsubmit="handleModalSubmit(event)">
                 <div class="form-group">
-                    <label>Amount (RWF)</label>
+                    <label>Amount (disabled during testing)</label>
                     <input type="number" id="modalAmount" placeholder="Enter amount" min="100" required>
                 </div>
                 <div class="form-group">
@@ -790,10 +790,12 @@ onAuthStateChanged(auth, async (user) => {
             return;
         }
 
-        // Verified users can access the dashboard
+        // Verified users can access the dashboard.
+        // Wallet balance is loaded from the authenticated PostgreSQL wallet API.
         currentUser = user;
 
         await loadUserData(user.uid);
+        await loadTestingWallet(user);
         updateUI();
         startBalanceAnimation();
         checkMaintenanceMode();
@@ -821,9 +823,9 @@ onAuthStateChanged(auth, async (user) => {
                     userData.email = data.email || 'No email';
                     userData.phone = data.phone || 'No phone';
                     userData.joined = data.createdAt ? new Date(data.createdAt).toLocaleDateString() : 'Recently';
-                    userData.balance = data.balance || 0;
+                    // Never trust Firebase or browser storage as the wallet authority.
                     userData.status = data.status || 'active';
-                    
+
                 } else {
                     await createDefaultUserData(uid);
                 }
@@ -839,22 +841,41 @@ onAuthStateChanged(auth, async (user) => {
         // ========================================
 
         async function createDefaultUserData(uid) {
-            const defaultData = {
-                username: currentUser.displayName || 'Player',
-                email: currentUser.email || 'No email',
-                phone: 'Not provided',
-                balance: 5000,
-                status: 'active',
-                createdAt: new Date().toISOString()
-            };
-            
-            try {
-                await update(ref(db, `users/${uid}`), defaultData);
-                Object.assign(userData, defaultData);
-                updateUI();
-            } catch (error) {
-                console.error('Error creating default data:', error);
+            // Profile display fallback only. Never create or credit a wallet here.
+            userData.username = currentUser?.displayName || 'Player';
+            userData.email = currentUser?.email || 'No email';
+            userData.phone = currentUser?.phoneNumber || 'Not provided';
+            userData.joined = 'Recently';
+            userData.status = 'active';
+        }
+
+        const SHORA_API_BASE = 'https://shora-backend.onrender.com/api';
+
+        async function loadTestingWallet(user) {
+            const token = await user.getIdToken();
+
+            const bootstrapResponse = await fetch(`${SHORA_API_BASE}/users/bootstrap`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
+            });
+
+            const bootstrap = await bootstrapResponse.json().catch(() => ({}));
+            if (!bootstrapResponse.ok || bootstrap.success !== true) {
+                throw new Error(bootstrap.error || 'Could not initialize testing wallet.');
             }
+
+            const walletResponse = await fetch(`${SHORA_API_BASE}/wallet/me`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+
+            const walletResult = await walletResponse.json().catch(() => ({}));
+            if (!walletResponse.ok || walletResult.success !== true || !walletResult.wallet) {
+                throw new Error(walletResult.error || 'Could not load testing wallet.');
+            }
+
+            userData.balance = Number(walletResult.wallet.balance) || 0;
+            userData.walletCurrency = walletResult.wallet.currency || 'TEST_CREDITS';
+            return walletResult.wallet;
         }
 
         // ========================================
@@ -964,6 +985,9 @@ onAuthStateChanged(auth, async (user) => {
 
         window.handleModalSubmit = async function(event) {
             event.preventDefault();
+            showToast('Deposits and withdrawals are disabled during the testing-credit phase.', 'info');
+            closeModal();
+            return;
 
             const amount = parseInt(document.getElementById('modalAmount').value);
             const method = document.getElementById('modalMethod').value;
