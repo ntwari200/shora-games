@@ -3,6 +3,7 @@ const cors = require('cors');
 const { Pool } = require('pg');
 const admin = require('firebase-admin');
 const { resolveGameRound } = require('./game-round-clock');
+const { createAttemptToken, hashAttemptToken, isValidCompetitionScore } = require('./game-attempts');
 require('dotenv').config();
 
 const app = express();
@@ -137,6 +138,172 @@ async function recalculatePositions(tournamentId) {
 // ============================================
 // GAME ROUND CLOCK (read-only; no wallet or tournament writes)
 // ============================================
+// ============================================
+// GAME COMPETITION ATTEMPTS AND SCORE RECEIPTS
+// ============================================
+
+async function requireFirebaseUser(req, res, next) {
+    const authorization = req.headers.authorization || '';
+    const match = authorization.match(/^Bearer\s+(.+)$/i);
+    if (!match) return res.status(401).json({ error: 'Firebase authentication is required' });
+    try {
+        if (!firebaseDb) return res.status(503).json({ error: 'Firebase authentication is unavailable' });
+        req.authUser = await admin.auth().verifyIdToken(match[1]);
+        return next();
+    } catch (error) {
+        return res.status(401).json({ error: 'Invalid or expired Firebase session' });
+    }
+}
+
+function getGameRoundCutoverAt() {
+    const value = process.env.GAME_ROUND_ID_CUTOVER_AT;
+    return value && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
+async function readAuthoritativeGameRound(gameId) {
+    if (!firebaseDb) throw Object.assign(new Error('Game round service is unavailable'), { statusCode: 503 });
+    const cutoverAt = getGameRoundCutoverAt();
+    if (!cutoverAt) throw Object.assign(new Error('Game round clock is not configured'), { statusCode: 503 });
+    const snapshot = await firebaseDb.ref('games/' + gameId).once('value');
+    if (!snapshot.exists()) throw Object.assign(new Error('Game not found'), { statusCode: 404 });
+    const game = snapshot.val() || {};
+    const now = Date.now();
+    const round = resolveGameRound({ gameId, game, now, legacyIdCutoverAt: cutoverAt });
+    return { game, round, now };
+}
+
+app.post('/api/games/:gameId/rounds/:roundId/attempt', requireFirebaseUser, async (req, res) => {
+    const { gameId, roundId } = req.params;
+    const uid = req.authUser.uid;
+    try {
+        const { game, round, now } = await readAuthoritativeGameRound(gameId);
+        if (game.status !== 'active' || round.settings.enabled === false) {
+            return res.status(403).json({ error: 'This game is not accepting competition attempts' });
+        }
+        if (round.roundId !== roundId) return res.status(409).json({ code: 'ROUND_CHANGED', error: 'This is not the current round' });
+        if (!round.isOpen || now >= round.endTimeMs) return res.status(410).json({ code: 'ROUND_ENDED', error: 'The round has ended' });
+
+        const playerRef = firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid);
+        const playerSnapshot = await playerRef.once('value');
+        if (!playerSnapshot.exists()) return res.status(403).json({ error: 'Join this round before starting a competition attempt' });
+        const player = playerSnapshot.val() || {};
+        if (player.hasPlayed === true) return res.status(409).json({ code: 'ATTEMPT_ALREADY_USED', error: 'Your competition attempt has already been used' });
+
+        const attemptToken = createAttemptToken();
+        const tokenHash = hashAttemptToken(attemptToken);
+        const graceSeconds = Math.max(0, Math.min(60, Number(process.env.GAME_SCORE_SUBMISSION_GRACE_SECONDS) || 15));
+        const tokenExpiresAt = new Date(round.endTimeMs + graceSeconds * 1000).toISOString();
+        const inserted = await pool.query(
+            `INSERT INTO game_round_attempts
+                (game_id, round_id, user_id, attempt_token_hash, round_end_at, token_expires_at)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (game_id, round_id, user_id) DO NOTHING
+             RETURNING id, token_expires_at`,
+            [gameId, roundId, uid, tokenHash, round.endTime, tokenExpiresAt]
+        );
+        if (!inserted.rows.length) {
+            return res.status(409).json({ code: 'ATTEMPT_ALREADY_USED', error: 'Your competition attempt has already been claimed for this round' });
+        }
+        return res.status(201).json({
+            attemptId: String(inserted.rows[0].id), attemptToken,
+            roundId, expiresAt: inserted.rows[0].token_expires_at
+        });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+        console.error('Unable to claim game attempt:', error);
+        return res.status(503).json({ error: 'Unable to claim a competition attempt. Ensure the game attempt migration is applied.' });
+    }
+});
+
+app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async (req, res) => {
+    const { gameId, roundId } = req.params;
+    const uid = req.authUser.uid;
+    const score = req.body && req.body.score;
+    const attemptToken = req.body && req.body.attemptToken;
+    if (!isValidCompetitionScore(score)) return res.status(400).json({ error: 'Score must be a non-negative integer within the allowed range' });
+    let tokenHash;
+    try { tokenHash = hashAttemptToken(attemptToken); }
+    catch (_) { return res.status(401).json({ error: 'A valid attempt token is required' }); }
+
+    const client = await pool.connect();
+    let attempt;
+    try {
+        await client.query('BEGIN');
+        const found = await client.query(
+            `SELECT id, game_id, round_id, user_id, attempt_token_hash, round_end_at, token_expires_at, status, score
+             FROM game_round_attempts
+             WHERE game_id = $1 AND round_id = $2 AND user_id = $3
+             FOR UPDATE`,
+            [gameId, roundId, uid]
+        );
+        if (!found.rows.length || found.rows[0].attempt_token_hash !== tokenHash) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: 'Attempt token does not match this player and round' });
+        }
+        attempt = found.rows[0];
+        if (attempt.status === 'submitted') {
+            if (Number(attempt.score) !== score) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({ error: 'A different final score was already submitted for this attempt' });
+            }
+            await client.query('COMMIT');
+            return res.json({ saved: true, idempotent: true, score, attemptId: String(attempt.id) });
+        }
+        if (!['claimed', 'score_pending'].includes(attempt.status)) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'This attempt can no longer submit a score' });
+        }
+        if (Date.now() > new Date(attempt.token_expires_at).getTime()) {
+            await client.query("UPDATE game_round_attempts SET status = 'expired' WHERE id = $1", [attempt.id]);
+            await client.query('COMMIT');
+            return res.status(410).json({ error: 'The score submission window has expired' });
+        }
+        if (attempt.status === 'score_pending' && Number(attempt.score) !== score) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'A different final score is already being processed' });
+        }
+        if (attempt.status === 'claimed') {
+            await client.query("UPDATE game_round_attempts SET status = 'score_pending', score = $2 WHERE id = $1", [attempt.id, score]);
+        }
+        await client.query('COMMIT');
+    } catch (error) {
+        try { await client.query('ROLLBACK'); } catch (_) {}
+        console.error('Unable to prepare game score receipt:', error);
+        return res.status(503).json({ error: 'Unable to prepare the score receipt' });
+    } finally {
+        client.release();
+    }
+
+    try {
+        const playerRef = firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid);
+        const submittedAt = new Date().toISOString();
+        const transaction = await playerRef.transaction(current => {
+            if (!current) return;
+            if (String(current.attemptId || '') === String(attempt.id)) return current;
+            if (current.hasPlayed === true) return;
+            return {
+                ...current, score, bestScore: score, lastScore: score, hasPlayed: true, attempts: 1,
+                attemptId: String(attempt.id), lastPlayedAt: submittedAt
+            };
+        });
+        const storedPlayer = transaction.snapshot.val() || {};
+        if (!transaction.committed && String(storedPlayer.attemptId || '') !== String(attempt.id)) {
+            await pool.query("UPDATE game_round_attempts SET status = 'rejected' WHERE id = $1", [attempt.id]);
+            return res.status(409).json({ error: 'The joined player record is not eligible for this attempt' });
+        }
+        await pool.query(
+            `UPDATE game_round_attempts SET status = 'submitted', submitted_at = COALESCE(submitted_at, NOW()) WHERE id = $1`,
+            [attempt.id]
+        );
+        return res.json({ saved: true, idempotent: false, score, attemptId: String(attempt.id) });
+    } catch (error) {
+        console.error('Unable to finalize game score receipt:', error);
+        // Keep score_pending so the same token+score can safely retry.
+        return res.status(503).json({ error: 'Score is pending confirmation. Retry the same submission.' });
+    }
+});
+
+
 
 app.get('/api/games/:gameId/current-round', async (req, res) => {
     try {
