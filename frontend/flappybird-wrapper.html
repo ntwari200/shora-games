@@ -453,19 +453,18 @@
             const iframe = document.getElementById('gameIframe');
             
             iframe.addEventListener('load', function() {
+                // Set DEMO/COMPETITION mode before the player can interact with the game.
+                sendMessageToGame({
+                    type: 'init',
+                    userId: params.user,
+                    eventId: params.event,
+                    roundNumber: params.round,
+                    isDemo: params.demo
+                });
                 setTimeout(() => {
                     document.getElementById('loadingOverlay').classList.add('hidden');
                     gameLoaded = true;
                     console.log('✅ Flappy Bird game loaded successfully!');
-                    
-                    // Send initial data to game
-                    sendMessageToGame({
-                        type: 'init',
-                        userId: params.user,
-                        eventId: params.event,
-                        roundNumber: params.round,
-                        isDemo: params.demo
-                    });
                 }, 1500);
             });
 
