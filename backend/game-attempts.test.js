@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createAttemptToken, hashAttemptToken, isValidCompetitionScore } = require('./game-attempts');
+const { createAttemptToken, hashAttemptToken, isValidCompetitionScore, hasAttemptStarted } = require('./game-attempts');
 
 test('creates unique 256-bit attempt tokens and stores only a deterministic hash', () => {
     const first = createAttemptToken();
@@ -27,4 +27,13 @@ test('accepts only non-negative safe integer scores within the documented ceilin
     assert.equal(isValidCompetitionScore(1.5), false);
     assert.equal(isValidCompetitionScore(Number.MAX_SAFE_INTEGER), false);
     assert.equal(isValidCompetitionScore('100'), false);
+});
+
+test('score submission requires a valid server-recorded attempt start', () => {
+    assert.equal(hasAttemptStarted(null), false);
+    assert.equal(hasAttemptStarted({}), false);
+    assert.equal(hasAttemptStarted({ started_at: null }), false);
+    assert.equal(hasAttemptStarted({ started_at: 'not-a-date' }), false);
+    assert.equal(hasAttemptStarted({ started_at: '2026-12-31T10:00:00.000Z' }), true);
+    assert.equal(hasAttemptStarted({ started_at: new Date('2026-12-31T10:00:00.000Z') }), true);
 });
