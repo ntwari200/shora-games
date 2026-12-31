@@ -51,6 +51,22 @@ The Neon reservation and Firebase wallet cannot share a single distributed ACID 
 - Demo mode does not claim an attempt, submit a score, or impose the one-attempt replay restriction.
 - Competition joining/playing for other games is temporarily disabled until their wrappers use the same secure score protocol. Their Demo buttons remain available.
 
+## Round finalization worker
+
+`POST /api/internal/game-rounds/finalize`
+
+- Requires the `x-shora-worker-secret` header matching `GAME_ROUND_WORKER_SECRET`.
+- Intended to be called periodically by a Render Cron Job.
+- Waits until the configured score-submission grace period has passed after the round end.
+- Reconciles stale reserved joins against the atomic Firebase wallet receipt.
+- Uses a per-round Postgres advisory lock and a unique `game_round_results(game_id, round_id)` constraint.
+- Uses only `game_round_attempts` rows with `status = 'submitted'` as accepted scores; Firebase score fields are not used for ranking.
+- Writes immutable round results and idempotent pending ledger entries for prizes, refunds, and participation bonuses.
+- Updates the latest-result pointer while retaining older result rows for history.
+- Does **not** credit balances yet. `walletCreditsApplied: false` is returned deliberately until a separate safe wallet settlement/reconciliation layer is implemented.
+
+The join migration stores the game name, round times, round settings, prize settings, and player name so later admin changes cannot rewrite the completed round's result calculation.
+
 ## Required deployment steps
 
 1. Review and apply `backend/migrations/20261231_game_round_attempts.sql` to Neon before enabling these endpoints.
