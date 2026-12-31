@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const { Pool } = require('pg');
 const admin = require('firebase-admin');
+const createWalletRouter = require('./wallet');
 require('dotenv').config();
 
 const app = express();
@@ -54,6 +55,10 @@ pool.connect((err) => {
         console.log('✅ Connected to Neon PostgreSQL');
     }
 });
+
+// Shared testing wallet routes must be registered before the legacy tournament join route.
+// The router verifies Firebase ID tokens and uses PostgreSQL as the wallet authority.
+app.use('/api', createWalletRouter({ pool, admin, firebaseDb }));
 
 // ============================================
 // HELPER FUNCTIONS
