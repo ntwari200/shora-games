@@ -462,6 +462,28 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
                 walletEntriesFailed++;
             }
         }
+        await pool.query(
+            `UPDATE game_round_results AS result
+             SET settlement_status = CASE
+                    WHEN EXISTS (
+                        SELECT 1 FROM game_round_settlement_entries AS entry
+                        WHERE entry.game_id = result.game_id AND entry.round_id = result.round_id AND entry.status = 'failed'
+                    ) THEN 'failed'
+                    WHEN EXISTS (
+                        SELECT 1 FROM game_round_settlement_entries AS entry
+                        WHERE entry.game_id = result.game_id AND entry.round_id = result.round_id AND entry.status <> 'applied'
+                    ) THEN 'processing'
+                    ELSE 'settled'
+                 END,
+                 settled_at = CASE
+                    WHEN NOT EXISTS (
+                        SELECT 1 FROM game_round_settlement_entries AS entry
+                        WHERE entry.game_id = result.game_id AND entry.round_id = result.round_id AND entry.status <> 'applied'
+                    ) THEN COALESCE(result.settled_at, NOW())
+                    ELSE result.settled_at
+                 END
+             WHERE result.settlement_status IN ('pending', 'processing', 'failed')`
+        );
         const walletEntriesPending = Math.max(0, pendingEntries.rows.length - walletEntriesApplied - walletEntriesFailed);
         return res.json({
             processed: finalized.length,
