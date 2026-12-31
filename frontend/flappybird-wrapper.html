@@ -404,9 +404,6 @@
         let messageListener = null;
         let gameOverReceived = false;
         let scoreSaveRequested = false;
-        const roundEndTimestamp = params.roundEnd ? new Date(params.roundEnd).getTime() : NaN;
-        const isCompetitionReady = !params.demo && !!params.user && !!params.game && !!params.roundId && Number.isFinite(roundEndTimestamp);
-
         // ========================================
         // GET URL PARAMETERS
         // ========================================
@@ -425,6 +422,11 @@
         }
 
         const params = getUrlParams();
+
+        // Derive round metadata only after URL parameters have been initialized.
+        const roundEndTimestamp = params.roundEnd ? new Date(params.roundEnd).getTime() : NaN;
+        const isCompetitionReady = !params.demo && !!params.user && !!params.game &&
+            !!params.roundId && Number.isFinite(roundEndTimestamp);
 
         // ========================================
         // INITIALIZATION
