@@ -225,9 +225,10 @@ app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async 
     try { tokenHash = hashAttemptToken(attemptToken); }
     catch (_) { return res.status(401).json({ error: 'A valid attempt token is required' }); }
 
-    const client = await pool.connect();
+    let client;
     let attempt;
     try {
+        client = await pool.connect();
         await client.query('BEGIN');
         const found = await client.query(
             `SELECT id, game_id, round_id, user_id, attempt_token_hash, round_end_at, token_expires_at, status, score
@@ -253,7 +254,7 @@ app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async 
             await client.query('ROLLBACK');
             return res.status(409).json({ error: 'This attempt can no longer submit a score' });
         }
-        if (Date.now() > new Date(attempt.token_expires_at).getTime()) {
+        if (attempt.status === 'claimed' && Date.now() > new Date(attempt.token_expires_at).getTime()) {
             await client.query("UPDATE game_round_attempts SET status = 'expired' WHERE id = $1", [attempt.id]);
             await client.query('COMMIT');
             return res.status(410).json({ error: 'The score submission window has expired' });
@@ -271,7 +272,7 @@ app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async 
         console.error('Unable to prepare game score receipt:', error);
         return res.status(503).json({ error: 'Unable to prepare the score receipt' });
     } finally {
-        client.release();
+        if (client) client.release();
     }
 
     try {
