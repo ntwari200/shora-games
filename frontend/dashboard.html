@@ -943,7 +943,7 @@ onAuthStateChanged(auth, async (user) => {
                 statusBadge.className = 'status-badge pending';
             }
 
-            document.getElementById('statBalance').textContent = userData.balance.toLocaleString() + ' RWF';
+            document.getElementById('statBalance').textContent = userData.balance.toLocaleString() + ' TEST CREDITS';
         }
 
         // ========================================
@@ -986,61 +986,6 @@ onAuthStateChanged(auth, async (user) => {
         window.handleModalSubmit = async function(event) {
             event.preventDefault();
             showToast('Deposits and withdrawals are disabled during the testing-credit phase.', 'info');
-            closeModal();
-            return;
-
-            const amount = parseInt(document.getElementById('modalAmount').value);
-            const method = document.getElementById('modalMethod').value;
-            const phone = document.getElementById('modalPhone').value.trim();
-
-            if (!amount || amount < 100) {
-                showToast('Please enter a valid amount (minimum 100 RWF)', 'error');
-                return;
-            }
-
-            if (!phone || phone.length < 9) {
-                showToast('Please enter a valid phone number', 'error');
-                return;
-            }
-
-            if (!currentUser) {
-                showToast('Please login first', 'error');
-                return;
-            }
-
-            if (isMaintenanceActive) {
-                showToast('⚠️ Site is under maintenance. Please try again later.', 'error');
-                return;
-            }
-
-            const uid = currentUser.uid;
-
-            if (modalType === 'deposit') {
-                userData.balance += amount;
-                await update(ref(db, `users/${uid}`), { balance: userData.balance });
-                showToast(`💰 Deposit of ${amount.toLocaleString()} RWF initiated!`, 'success');
-
-                setTimeout(async () => {
-                    showToast(`✅ Deposit of ${amount.toLocaleString()} RWF confirmed!`, 'success');
-                    updateUI();
-                }, 2000);
-
-            } else {
-                if (amount > userData.balance) {
-                    showToast('❌ Insufficient balance!', 'error');
-                    return;
-                }
-                userData.balance -= amount;
-                await update(ref(db, `users/${uid}`), { balance: userData.balance });
-                showToast(`💸 Withdrawal of ${amount.toLocaleString()} RWF initiated!`, 'success');
-
-                setTimeout(async () => {
-                    showToast(`✅ Withdrawal of ${amount.toLocaleString()} RWF processed!`, 'success');
-                    updateUI();
-                }, 3000);
-            }
-
-            updateUI();
             closeModal();
         };
 
