@@ -1525,7 +1525,7 @@
                 attemptTokens[gameId + '/' + roundId] = result.attemptToken;
                 sessionStorage.setItem(storageKey, result.attemptToken);
 
-                const gameKey = game.name.toLowerCase().replace(/\\s/g, '');
+                const gameKey = game.name.toLowerCase().replace(/\s/g, '');
                 sessionStorage.setItem(gameKey + 'FreshStart', 'true');
                 sessionStorage.removeItem(gameKey + 'GameStarted');
                 sessionStorage.removeItem(gameKey + 'AutoSubmitted');
