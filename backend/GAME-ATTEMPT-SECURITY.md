@@ -63,7 +63,9 @@ The Neon reservation and Firebase wallet cannot share a single distributed ACID 
 - Uses only `game_round_attempts` rows with `status = 'submitted'` as accepted scores; Firebase score fields are not used for ranking.
 - Writes immutable round results and idempotent pending ledger entries for prizes, refunds, and participation bonuses.
 - Updates the latest-result pointer while retaining older result rows for history.
-- Does **not** credit balances yet. `walletCreditsApplied: false` is returned deliberately until a separate safe wallet settlement/reconciliation layer is implemented.
+- Applies pending prize, refund, and participation-bonus ledger entries to the shared Firebase testing-credit wallet. Each wallet transaction writes the balance increase and a matching idempotency receipt together, so a worker retry cannot credit the same entry twice.
+- Updates each result's settlement status to `settled`, `processing`, or `failed` based on its ledger entries.
+- Returns counts for applied, failed, and pending wallet entries. Failed entries remain retryable on the next worker run.
 
 The join migration stores the game name, round times, round settings, prize settings, and player name so later admin changes cannot rewrite the completed round's result calculation.
 
