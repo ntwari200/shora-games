@@ -82,3 +82,61 @@ test('rejects duplicate users and invalid scores', () => {
     participants: [{ uid: 'a', hasPlayed: true, score: -1 }]
   }), /non-negative/);
 });
+
+test('all dynamic tiers match the configured admin schedule', () => {
+  assert.deepEqual(dynamicDistribution(2), [70, 30]);
+  assert.deepEqual(dynamicDistribution(5), [60, 25, 15]);
+  assert.deepEqual(dynamicDistribution(10), [50, 25, 15, 10]);
+  assert.deepEqual(dynamicDistribution(20), [40, 22, 15, 10, 8, 5]);
+  assert.deepEqual(dynamicDistribution(40), [35, 20, 15, 10, 8, 6, 4, 2]);
+  assert.deepEqual(dynamicDistribution(41), [30, 18, 14, 10, 8, 6, 5, 4, 3, 2]);
+});
+
+test('three-way tie shares every occupied prize position without overpaying', () => {
+  const result = calculateRoundSettlement({
+    entryFee: 101, platformFeePercent: 10, distributionModel: 'top3',
+    participationBonus: false,
+    participants: [
+      { uid: 'c', hasPlayed: true, score: 99 },
+      { uid: 'a', hasPlayed: true, score: 99 },
+      { uid: 'b', hasPlayed: true, score: 99 },
+      { uid: 'd', hasPlayed: true, score: 10 }
+    ]
+  });
+  const tied = result.payouts.filter(p => ['a', 'b', 'c'].includes(p.uid));
+  assert.ok(tied.every(p => p.rank === 1));
+  assert.equal(tied.reduce((sum, p) => sum + p.prize, 0), 275);
+  assert.equal(result.payouts.find(p => p.uid === 'd').rank, 4);
+  assert.ok(result.totalCredited + result.platformFee <= result.totalCollected);
+});
+
+test('participation bonus is capped and total credits never exceed collected fees', () => {
+  const manyPlayers = Array.from({ length: 15 }, (_, index) => ({
+    uid: 'player-' + String(index).padStart(2, '0'),
+    hasPlayed: true,
+    score: 100 - index
+  }));
+  const result = calculateRoundSettlement({
+    entryFee: 1, platformFeePercent: 0, distributionModel: 'winner',
+    participationBonus: true, participationBonusCap: 50,
+    participants: manyPlayers
+  });
+  assert.ok(result.payouts.every(p => p.participationBonus <= 50));
+  assert.ok(result.totalCredited <= result.totalCollected);
+});
+
+test('platform fee and prize amounts use integer credits and preserve the pool invariant', () => {
+  const result = calculateRoundSettlement({
+    entryFee: 101, platformFeePercent: 10, distributionModel: 'top3',
+    participationBonus: false,
+    participants: [
+      { uid: 'a', hasPlayed: true, score: 30 },
+      { uid: 'b', hasPlayed: true, score: 20 },
+      { uid: 'c', hasPlayed: true, score: 10 }
+    ]
+  });
+  assert.equal(result.totalCollected, 303);
+  assert.equal(result.platformFee, 30);
+  assert.equal(result.prizePool, 273);
+  assert.ok(result.totalCredited + result.platformFee <= result.totalCollected);
+});
