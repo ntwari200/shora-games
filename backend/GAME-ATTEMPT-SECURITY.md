@@ -46,6 +46,7 @@ The Neon reservation and Firebase wallet cannot share a single distributed ACID 
 
 - Flappy Bird is the first wrapper wired to this API.
 - The lobby claims the attempt before opening Flappy Bird. The attempt token is held by the lobby and is not put in the wrapper URL.
+- When the player actually starts the game, Flappy Bird notifies the wrapper and the lobby confirms the start with the backend. The lobby can resume a claimed-but-not-yet-started attempt in the same tab using its session token; once the backend records a start, the lobby blocks another launch.
 - Flappy Bird sends its final score to the lobby, which submits it to the authenticated backend endpoint.
 - At round timeout, the wrapper sends a timeout command to the game; the game reports Game Over and blocks the replay action in competition mode.
 - Demo mode does not claim an attempt, submit a score, or impose the one-attempt replay restriction.
