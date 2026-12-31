@@ -575,6 +575,14 @@
                     scoreSaveRequested = false;
                     console.log('🎮 Flappy Bird attempt started!');
                     document.getElementById('gameStatusText').textContent = 'Playing';
+                    if (!params.demo && window.opener && !window.opener.closed) {
+                        window.opener.postMessage({
+                            type: 'shoraCompetitionAttemptStarted',
+                            gameId: params.game,
+                            userId: params.user,
+                            roundId: params.roundId
+                        }, window.location.origin);
+                    }
                     break;
 
                 case 'gameReady':
