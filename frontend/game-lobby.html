@@ -802,6 +802,7 @@
                 if (roundPlayerSubscriptions[gameId]?.roundId !== roundId) return;
                 const players = snapshot.val() || {};
                 roundPlayerCounts[key] = Object.keys(players).length;
+                if (currentUser) userJoinedRounds[roundId] = Boolean(players[currentUser.uid]);
                 processGames(latestGamesSnapshot);
             }, (error) => {
                 console.error('Unable to read players for ' + key + ':', error);
