@@ -2,9 +2,11 @@ const express = require('express');
 const cors = require('cors');
 const { Pool } = require('pg');
 const admin = require('firebase-admin');
+const crypto = require('crypto');
 const { resolveGameRound } = require('./game-round-clock');
 const { createAttemptToken, hashAttemptToken, isValidCompetitionScore } = require('./game-attempts');
 const { buildGameJoinWalletUpdate } = require('./game-join-wallet');
+const { calculateRoundSettlement } = require('./round-settlement');
 require('dotenv').config();
 
 const app = express();
@@ -281,6 +283,133 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
         if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
         console.error('Unable to join game round:', error);
         return res.status(503).json({ error: 'Unable to complete the round join. Retry safely; duplicate charging is prevented.' });
+    }
+});
+// Finalize ended rounds into immutable result snapshots and pending ledger entries.
+// This endpoint is intended for a Render Cron Job and never changes wallet balances.
+app.post('/api/internal/game-rounds/finalize', async (req, res) => {
+    const expectedSecret = process.env.GAME_ROUND_WORKER_SECRET || '';
+    const suppliedSecret = String(req.headers['x-shora-worker-secret'] || '');
+    const expectedBuffer = Buffer.from(expectedSecret);
+    const suppliedBuffer = Buffer.from(suppliedSecret);
+    if (!expectedSecret) return res.status(503).json({ error: 'Game round worker secret is not configured' });
+    if (expectedBuffer.length !== suppliedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, suppliedBuffer)) {
+        return res.status(401).json({ error: 'Unauthorized worker request' });
+    }
+    const graceSeconds = Math.max(0, Math.min(60, Number(process.env.GAME_SCORE_SUBMISSION_GRACE_SECONDS) || 15));
+    const cutoff = new Date(Date.now() - graceSeconds * 1000).toISOString();
+    const client = await pool.connect();
+    const finalized = [];
+    try {
+        const due = await client.query(
+            `SELECT game_id, round_id, MIN(round_end_at) AS round_end_at
+             FROM game_round_joins
+             WHERE round_end_at IS NOT NULL AND round_end_at <= $1
+             GROUP BY game_id, round_id
+             ORDER BY MIN(round_end_at) ASC
+             LIMIT 50`,
+            [cutoff]
+        );
+        for (const dueRound of due.rows) {
+            await client.query('BEGIN');
+            await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [dueRound.game_id, dueRound.round_id]);
+            const existingResult = await client.query('SELECT id FROM game_round_results WHERE game_id = $1 AND round_id = $2', [dueRound.game_id, dueRound.round_id]);
+            if (existingResult.rows.length) { await client.query('COMMIT'); continue; }
+            const joinsResult = await client.query(
+                `SELECT id, game_id, round_id, user_id, username, entry_fee, game_name, round_started_at, round_end_at,
+                        settings_snapshot, prize_distribution_snapshot, status
+                 FROM game_round_joins WHERE game_id = $1 AND round_id = $2 ORDER BY user_id FOR UPDATE`,
+                [dueRound.game_id, dueRound.round_id]
+            );
+            const allJoins = joinsResult.rows;
+            if (!allJoins.length) { await client.query('COMMIT'); continue; }
+
+            // Recover a debit whose Firebase receipt succeeded before Neon status update.
+            for (const join of allJoins) {
+                if (join.status !== 'reserved') continue;
+                const receiptKey = join.game_id + '__' + join.round_id;
+                const receiptSnapshot = await firebaseDb.ref('users/' + join.user_id + '/gameJoinReceipts/' + receiptKey).once('value');
+                const receipt = receiptSnapshot.val();
+                if (receipt && String(receipt.joinId) === String(join.id)) {
+                    await client.query("UPDATE game_round_joins SET status = 'charged', charged_at = COALESCE(charged_at, NOW()) WHERE id = $1", [join.id]);
+                    join.status = 'charged';
+                }
+            }
+            const chargedJoins = allJoins.filter(join => ['charged', 'joined'].includes(join.status));
+            if (!chargedJoins.length) { await client.query('COMMIT'); continue; }
+            const attemptsResult = await client.query(
+                `SELECT user_id, score FROM game_round_attempts
+                 WHERE game_id = $1 AND round_id = $2 AND status = 'submitted'`,
+                [dueRound.game_id, dueRound.round_id]
+            );
+            const scores = new Map(attemptsResult.rows.map(row => [row.user_id, Number(row.score)]));
+            const participants = chargedJoins.map(join => ({
+                uid: join.user_id, username: join.username || 'Player',
+                score: scores.has(join.user_id) ? scores.get(join.user_id) : null,
+                hasPlayed: scores.has(join.user_id)
+            }));
+            const first = chargedJoins[0];
+            const prizeSettings = first.prize_distribution_snapshot || {};
+            const settlement = calculateRoundSettlement({
+                entryFee: Number(first.entry_fee),
+                platformFeePercent: Number(prizeSettings.platformFee ?? 10),
+                distributionModel: prizeSettings.distributionModel || 'dynamic',
+                participationBonus: prizeSettings.participationBonus === true,
+                participationBonusCap: 50,
+                participants
+            });
+            const settingsSnapshot = {
+                roundSettings: first.settings_snapshot || {},
+                prizeDistribution: prizeSettings
+            };
+            await client.query(
+                `INSERT INTO game_round_results
+                    (game_id, round_id, game_name, started_at, ended_at, entry_fee, total_joined, total_played,
+                     total_collected, platform_fee, prize_pool, outcome, tie_rule, settings_snapshot,
+                     participants_snapshot, settlement_snapshot)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb, $16::jsonb)
+                 ON CONFLICT (game_id, round_id) DO NOTHING`,
+                [dueRound.game_id, dueRound.round_id, first.game_name || '', first.round_started_at, first.round_end_at,
+                    Number(first.entry_fee), settlement.totalJoined, settlement.totalPlayed, settlement.totalCollected,
+                    settlement.platformFee, settlement.prizePool, settlement.outcome, settlement.tieRule || 'shared-prize',
+                    JSON.stringify(settingsSnapshot), JSON.stringify(participants), JSON.stringify(settlement)]
+            );
+            for (const payout of settlement.payouts) {
+                const entries = [
+                    ['prize', Number(payout.prize || 0)],
+                    ['participation_bonus', Number(payout.participationBonus || 0)],
+                    ['refund', Number(payout.refund || 0)]
+                ];
+                for (const [entryType, amount] of entries) {
+                    if (amount <= 0) continue;
+                    const idempotencyKey = 'game:' + dueRound.game_id + ':' + dueRound.round_id + ':' + payout.uid + ':' + entryType;
+                    await client.query(
+                        `INSERT INTO game_round_settlement_entries
+                            (game_id, round_id, user_id, entry_type, amount, idempotency_key, metadata)
+                         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+                         ON CONFLICT (idempotency_key) DO NOTHING`,
+                        [dueRound.game_id, dueRound.round_id, payout.uid, entryType, amount, idempotencyKey, JSON.stringify(payout)]
+                    );
+                }
+            }
+            await client.query(
+                `INSERT INTO game_latest_round_results (game_id, round_id)
+                 VALUES ($1, $2)
+                 ON CONFLICT (game_id) DO UPDATE SET round_id = EXCLUDED.round_id, updated_at = NOW()
+                 WHERE (SELECT ended_at FROM game_round_results WHERE game_id = EXCLUDED.game_id AND round_id = EXCLUDED.round_id)
+                    >= (SELECT ended_at FROM game_round_results WHERE game_id = game_latest_round_results.game_id AND round_id = game_latest_round_results.round_id)`,
+                [dueRound.game_id, dueRound.round_id]
+            );
+            await client.query('COMMIT');
+            finalized.push({ gameId: dueRound.game_id, roundId: dueRound.round_id, outcome: settlement.outcome, joined: settlement.totalJoined, played: settlement.totalPlayed });
+        }
+        return res.json({ processed: finalized.length, results: finalized, walletCreditsApplied: false });
+    } catch (error) {
+        try { await client.query('ROLLBACK'); } catch (_) {}
+        console.error('Game round finalization failed:', error);
+        return res.status(503).json({ error: 'Game round finalization failed; retry the worker safely.' });
+    } finally {
+        client.release();
     }
 });
 app.post('/api/games/:gameId/rounds/:roundId/attempt', requireFirebaseUser, async (req, res) => {
