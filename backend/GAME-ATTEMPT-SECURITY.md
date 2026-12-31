@@ -69,7 +69,8 @@ These endpoints return public display fields only (player display names, scores,
 - Waits until the configured score-submission grace period has passed after the round end.
 - Reconciles stale reserved joins against the atomic Firebase wallet receipt.
 - Uses a per-round Postgres advisory lock and a unique `game_round_results(game_id, round_id)` constraint.
-- Uses only `game_round_attempts` rows with `status = 'submitted'` as accepted scores; Firebase score fields are not used for ranking.
+- Uses only Neon `game_round_attempts` rows with `status = 'submitted'` or `score_pending` and a non-null score as accepted scores; Firebase score fields are not used for ranking.
+- Score submission and round finalization share a Postgres advisory lock, preventing a score request from racing behind a completed result snapshot.
 - Writes immutable round results and idempotent pending ledger entries for prizes, refunds, and participation bonuses.
 - Updates the latest-result pointer while retaining older result rows for history.
 - Applies pending prize, refund, and participation-bonus ledger entries to the shared Firebase testing-credit wallet. Each wallet transaction writes the balance increase and a matching idempotency receipt together, so a worker retry cannot credit the same entry twice.
