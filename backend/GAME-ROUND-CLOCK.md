@@ -25,9 +25,9 @@ Do not implement an authenticated attempt endpoint until the round clock is shar
 
 1. Implement and test the pure backend clock resolver with explicit timezone, pending-settings, and legacy-ID cutover boundary tests. **Implemented; CI passed.**
 2. Add the read-only `GET /api/games/:gameId/current-round` endpoint. **Implemented in the draft PR; not deployed or live-verified.**
-3. Configure `GAME_ROUND_ID_CUTOVER_AT` on the main Render backend, deploy the backend, and verify the endpoint response.
-4. Update the lobby to use the endpoint, while preserving the active legacy round ID through cutover. Test live capacity subscriptions and joining against the returned round ID.
-5. Only then add authenticated attempt claiming and score submission using the backend-resolved round ID.
+3. Configure `GAME_ROUND_ID_CUTOVER_AT` on the main Render backend, deploy the backend, and verify the endpoint response. **Not yet deployed/live-verified.**
+4. Update the lobby to use the endpoint, preserving the active legacy round ID through cutover. **Implemented in the draft PR; CI syntax-check passed, but live integration is pending backend deployment.**
+5. Add authenticated attempt claiming and score submission using the backend-resolved round ID. **Implemented for Flappy Bird in the draft PR; Neon migration and live endpoint testing are pending.**
 6. Keep Tournament Management and its round/workflow logic unchanged.
 
 ## Safety
