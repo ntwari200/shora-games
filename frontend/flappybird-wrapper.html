@@ -55,11 +55,13 @@
             color: #00BFFF;
         }
 
-        .game-topbar .game-title span {
+        .game-topbar .game-title > span:first-of-type {
             background: linear-gradient(90deg, #00BFFF, #6C63FF);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
         }
+        .mode-badge{display:inline-flex;align-items:center;padding:5px 9px;border-radius:6px;font:700 .62rem 'Orbitron',monospace;letter-spacing:.6px;white-space:nowrap;background:rgba(255,77,109,.14);color:#FF8A9D;border:1px solid rgba(255,77,109,.35)}
+        .mode-badge.competition{background:rgba(0,230,118,.12);color:#00E676;border-color:rgba(0,230,118,.35)}
 
         .game-topbar .game-stats {
             display: flex;
@@ -328,6 +330,7 @@
         <div class="game-title">
             <i class="fas fa-gamepad"></i>
             <span>Flappy Bird</span>
+            <span class="mode-badge" id="modeBadge">DEMO MODE</span>
         </div>
         <div class="game-stats">
             <div class="stat-item">
@@ -340,7 +343,7 @@
             </div>
             <div class="stat-item">
                 <i class="fas fa-clock"></i>
-                Time: <span class="value" id="liveTimer">00:00</span>
+                <span id="timerLabel">Round ends in:</span> <span class="value" id="liveTimer">--:--</span>
             </div>
         </div>
         <button class="close-btn" onclick="exitGame()">
@@ -400,6 +403,9 @@
         let gameLoaded = false;
         let messageListener = null;
         let gameOverReceived = false;
+        let scoreSaveRequested = false;
+        const roundEndTimestamp = params.roundEnd ? new Date(params.roundEnd).getTime() : NaN;
+        const isCompetitionReady = !params.demo && !!params.user && !!params.game && !!params.roundId && Number.isFinite(roundEndTimestamp);
 
         // ========================================
         // GET URL PARAMETERS
@@ -412,7 +418,9 @@
                 user: params.get('user'),
                 round: params.get('round'),
                 demo: params.get('demo') === 'true',
-                game: params.get('game')
+                game: params.get('game'),
+                roundId: params.get('roundId'),
+                roundEnd: params.get('roundEnd')
             };
         }
 
@@ -425,6 +433,18 @@
         document.addEventListener('DOMContentLoaded', function() {
             console.log('🐦 Flappy Bird Wrapper Initialized');
             console.log('📋 Parameters:', params);
+            const modeBadge = document.getElementById('modeBadge');
+            if (params.demo) {
+                modeBadge.textContent = 'DEMO MODE · NO SCORE SAVING';
+                document.getElementById('timerLabel').textContent = 'Practice timer:';
+            } else {
+                modeBadge.textContent = 'COMPETITION MODE';
+                modeBadge.classList.add('competition');
+                if (!isCompetitionReady) {
+                    document.getElementById('gameStatusText').textContent = 'Round details unavailable';
+                    showToast('Competition round details are missing. Scores cannot be saved.', 'error');
+                }
+            }
 
             // Hide loading overlay when iframe loads
             const iframe = document.getElementById('gameIframe');
@@ -468,6 +488,7 @@
             // Listen for messages from game
             if (window.addEventListener) {
                 window.addEventListener('message', handleGameMessage, false);
+                window.addEventListener('message', handleLobbyMessage, false);
             }
 
             console.log('🚀 Flappy Bird Wrapper ready!');
@@ -521,11 +542,37 @@
                     document.getElementById('gameStatusText').textContent = 'Game Over';
                     console.log('💀 Flappy Bird Game Over. Final score:', finalScore);
                     showToast(`Game Over! Score: ${finalScore}`, 'warning');
+                    if (params.demo) {
+                        document.getElementById('gameStatusText').textContent = 'Demo Complete · Not Saved';
+                        break;
+                    }
+                    if (!isCompetitionReady) {
+                        document.getElementById('gameStatusText').textContent = 'Score Not Saved · Invalid Round';
+                        break;
+                    }
+                    if (Date.now() >= roundEndTimestamp) {
+                        document.getElementById('gameStatusText').textContent = 'Round Ended · Score Not Saved';
+                        showToast('This round has ended. Your score was not submitted.', 'error');
+                        break;
+                    }
+                    if (!scoreSaveRequested && window.opener && !window.opener.closed) {
+                        scoreSaveRequested = true;
+                        document.getElementById('gameStatusText').textContent = 'Submitting Score...';
+                        window.opener.postMessage({
+                            type: 'shoraCompetitionScore',
+                            gameId: params.game, userId: params.user, roundId: params.roundId,
+                            roundNumber: params.round, score: finalScore, submittedAt: new Date().toISOString()
+                        }, window.location.origin);
+                    } else if (!window.opener || window.opener.closed) {
+                        document.getElementById('gameStatusText').textContent = 'Score Not Saved · Lobby Closed';
+                        showToast('Keep the game lobby tab open so your score can be saved.', 'error');
+                    }
                     break;
                 }
 
                 case 'gameStarted':
                     gameOverReceived = false;
+                    scoreSaveRequested = false;
                     console.log('🎮 Flappy Bird attempt started!');
                     document.getElementById('gameStatusText').textContent = 'Playing';
                     break;
@@ -566,6 +613,20 @@
             }
         }
 
+        function handleLobbyMessage(event) {
+            if (!window.opener || event.source !== window.opener || event.origin !== window.location.origin) return;
+            const data = event.data;
+            if (!data || typeof data !== 'object') return;
+            if (data.type === 'competitionScoreSaved') {
+                document.getElementById('gameStatusText').textContent = 'Score Saved';
+                showToast(`Score saved! Best score: ${Number(data.bestScore) || 0}`, 'success');
+            } else if (data.type === 'competitionScoreSaveFailed') {
+                scoreSaveRequested = false;
+                document.getElementById('gameStatusText').textContent = 'Score Not Saved';
+                showToast(data.message || 'Score could not be saved.', 'error');
+            }
+        }
+
         // ========================================
         // SCORE DISPLAY
         // ========================================
@@ -582,18 +643,25 @@
         // ========================================
 
         function startTimer() {
-            gameStartTime = Date.now();
             if (timerInterval) clearInterval(timerInterval);
-            
-            timerInterval = setInterval(() => {
-                const elapsed = Math.floor((Date.now() - gameStartTime) / 1000);
-                const minutes = String(Math.floor(elapsed / 60)).padStart(2, '0');
-                const seconds = String(elapsed % 60).padStart(2, '0');
-                const timerEl = document.getElementById('liveTimer');
-                if (timerEl) {
-                    timerEl.textContent = `${minutes}:${seconds}`;
+            const timerEl = document.getElementById('liveTimer');
+            if (params.demo) { timerEl.textContent = 'No limit'; return; }
+            if (!Number.isFinite(roundEndTimestamp)) { timerEl.textContent = '--:--'; return; }
+            const updateRoundCountdown = () => {
+                const remaining = Math.max(0, Math.ceil((roundEndTimestamp - Date.now()) / 1000));
+                const hours = Math.floor(remaining / 3600);
+                const minutes = Math.floor((remaining % 3600) / 60);
+                const seconds = remaining % 60;
+                timerEl.textContent = hours > 0
+                    ? `${String(hours).padStart(2,'0')}:${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`
+                    : `${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`;
+                if (remaining === 0) {
+                    document.getElementById('gameStatusText').textContent = 'Round Ended';
+                    if (timerInterval) clearInterval(timerInterval);
                 }
-            }, 1000);
+            };
+            updateRoundCountdown();
+            timerInterval = setInterval(updateRoundCountdown, 1000);
         }
 
         // ========================================
@@ -685,6 +753,7 @@
             // Remove message listener
             if (window.removeEventListener) {
                 window.removeEventListener('message', handleGameMessage);
+                window.removeEventListener('message', handleLobbyMessage);
             }
             
             // Close window or go back
