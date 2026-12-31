@@ -1365,121 +1365,55 @@
         // ========================================
 
         window.joinRound = async function(gameId) {
-            if (!currentUser) {
-                showToast('Please login first', 'error');
-                return;
-            }
-
+            if (!currentUser) { showToast('Please login first', 'error'); return; }
             const game = allGames.find(g => g.id === gameId);
-            if (!game) {
-                showToast('Game not found', 'error');
-                return;
-            }
-
-            // Do not allow competition joins while the authoritative round clock is unavailable.
-            if (!game.currentRound) {
-                showToast('Round clock is unavailable. Please try again shortly.', 'error');
-                return;
-            }
-
-            // Check if game is locked
-            if (game.locked) {
-                showToast('🔒 This game is locked. You cannot join.', 'error');
-                return;
-            }
-
-            if (game.status !== 'active') {
-                showToast('Game is not active', 'error');
-                return;
-            }
+            if (!game) { showToast('Game not found', 'error'); return; }
+            if (!game.currentRound) { showToast('Round clock is unavailable. Please try again shortly.', 'error'); return; }
+            if (game.locked) { showToast('🔒 This game is locked. You cannot join.', 'error'); return; }
+            if (game.status !== 'active') { showToast('Game is not active', 'error'); return; }
             if (!String(game.name || '').toLowerCase().includes('flappy')) {
-                showToast('Competition joining is being enabled for Flappy Bird first. This game remains available in Demo.', 'warning');
+                showToast('Competition joining is being enabled for Flappy Bird first. Demo remains available.', 'warning');
                 return;
             }
-
-            // ✅ REMOVED: No check for isOpen - allow joining anytime
-            // Just check if round has ended
-            if (game.currentRound?.isEnded ||
-                Date.now() + serverClockOffsetMs >= Date.parse(game.currentRound.endTime)) {
+            const round = game.currentRound;
+            const roundId = round.roundId;
+            if (!roundId || round.isEnded || Date.now() + serverClockOffsetMs >= Date.parse(round.endTime)) {
                 refreshAuthoritativeRounds(latestGamesSnapshot);
-                showToast('⏳ Round has ended. Wait for the next round!', 'warning');
+                showToast('This round has ended. Wait for the next round.', 'warning');
                 return;
             }
-
-            const entryFee = game.roundSettings.entryFee || 100;
-
-            if (userData.balance < entryFee) {
-                showToast(`Insufficient balance! Need ${entryFee} RWF`, 'error');
-                return;
-            }
-
-            const maxPlayers = game.roundSettings.maxPlayers || 50;
-            const currentPlayers = game.stats?.currentPlayers || 0;
-
-            if (currentPlayers >= maxPlayers) {
-                showToast('Round is full!', 'error');
-                return;
-            }
-
-            // Check both local state and Firebase so a refresh cannot make a joined
-            // player pay again for the same authoritative round.
-            const roundId = game.currentRound.roundId;
-            if (userJoinedRounds[roundId]) {
-                showToast('You already joined this round!', 'error');
-                return;
-            }
-
+            if (userJoinedRounds[roundId]) { showToast('You already joined this round!', 'error'); return; }
             try {
-                const existingPlayer = await get(ref(db, `rounds/${gameId}/${roundId}/players/${currentUser.uid}`));
-                if (existingPlayer.exists()) {
-                    userJoinedRounds[roundId] = true;
-                    showToast('You already joined this round!', 'error');
-                    processGames(latestGamesSnapshot);
+                const idToken = await currentUser.getIdToken();
+                const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) +
+                    '/rounds/' + encodeURIComponent(roundId) + '/join', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + idToken, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    if (result.code === 'ALREADY_JOINED') {
+                        userJoinedRounds[roundId] = true;
+                        processGames(latestGamesSnapshot);
+                    }
+                    showToast(result.error || 'Could not join this round.', 'error');
                     return;
                 }
-
-                // Deduct entry fee
-                const newBalance = userData.balance - entryFee;
-                await update(ref(db, `users/${currentUser.uid}`), { balance: newBalance });
-                userData.balance = newBalance;
-                document.getElementById('balanceDisplay').textContent = newBalance.toLocaleString();
-
-                // Add player to round
-                const playerData = {
-                    username: userData.username,
-                    joinedAt: new Date().toISOString(),
-                    hasPlayed: false,
-                    score: 0
-                };
-
-                await set(ref(db, `rounds/${gameId}/${roundId}/players/${currentUser.uid}`), playerData);
-
-                // Update game stats
-                await update(ref(db, `games/${gameId}/stats`), {
-                    totalPlayers: (game.stats?.totalPlayers || 0) + 1,
-                    totalRevenue: (game.stats?.totalRevenue || 0) + entryFee,
-                    updatedAt: new Date().toISOString()
-                });
-
-                // Mark user as joined this round
                 userJoinedRounds[roundId] = true;
-
-                showToast(`✅ Joined round! Entry fee: ${entryFee} RWF`, 'success');
-
-                // Reload games to update UI
-                loadGames();
-
-                // Ask the player to press Play Now; the click must synchronously open the popup.
-
+                if (Number.isSafeInteger(Number(result.balance))) {
+                    userData.balance = Number(result.balance);
+                    document.getElementById('balanceDisplay').textContent = userData.balance.toLocaleString();
+                } else {
+                    await loadUserData(currentUser.uid);
+                }
+                showToast('Joined round! Entry fee: ' + Number(result.entryFee || 0).toLocaleString() + ' testing credits.', 'success');
+                processGames(latestGamesSnapshot);
             } catch (error) {
-                console.error('Error joining round:', error);
-                showToast('Error joining round. Please try again.', 'error');
+                console.error('Error joining round through backend:', error);
+                showToast('Unable to join right now. Please retry; duplicate charging is prevented.', 'error');
             }
         };
-
-               // ========================================
-        // PLAY GAME - DYNAMIC WRAPPER SELECTION
-        // ========================================
 
         window.playGame = async function(gameId) {
             if (!currentUser) { showToast('Please login first', 'error'); return; }
