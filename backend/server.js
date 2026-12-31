@@ -4,7 +4,7 @@ const { Pool } = require('pg');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
 const { resolveGameRound } = require('./game-round-clock');
-const { createAttemptToken, hashAttemptToken, isValidCompetitionScore } = require('./game-attempts');
+const { createAttemptToken, hashAttemptToken, isValidCompetitionScore, hasAttemptStarted } = require('./game-attempts');
 const { buildGameJoinWalletUpdate } = require('./game-join-wallet');
 const { calculateRoundSettlement } = require('./round-settlement');
 const { buildSettlementWalletUpdate } = require('./game-settlement-wallet');
@@ -683,7 +683,7 @@ app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async 
         // Serialize score acceptance with the round finalizer for this game+round.
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [gameId, roundId]);
         const found = await client.query(
-            `SELECT id, game_id, round_id, user_id, attempt_token_hash, round_end_at, token_expires_at, status, score
+            `SELECT id, game_id, round_id, user_id, attempt_token_hash, round_end_at, token_expires_at, started_at, status, score
              FROM game_round_attempts
              WHERE game_id = $1 AND round_id = $2 AND user_id = $3
              FOR UPDATE`,
@@ -694,6 +694,10 @@ app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async 
             return res.status(403).json({ error: 'Attempt token does not match this player and round' });
         }
         attempt = found.rows[0];
+        if (!hasAttemptStarted(attempt)) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'The server has not confirmed that this competition attempt started.' });
+        }
         if (attempt.status === 'submitted') {
             if (Number(attempt.score) !== score) {
                 await client.query('ROLLBACK');
