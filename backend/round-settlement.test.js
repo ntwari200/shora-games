@@ -36,8 +36,8 @@ test('shares combined tied rank prizes equally and skips occupied positions', ()
     const c = result.payouts.find(row => row.uid === 'c');
     assert.equal(a.rank, 1);
     assert.equal(b.rank, 1);
-    assert.equal(a.prize, 127);
-    assert.equal(b.prize, 128);
+    assert.equal(a.prize, 128);
+    assert.equal(b.prize, 127);
     assert.equal(c.rank, 3);
     assert.equal(a.prize + b.prize, 255);
 });
