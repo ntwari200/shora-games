@@ -184,7 +184,7 @@
                 return;
             }
             const token = await user.getIdToken(true);
-            const apiBase = 'https://shora-backend.onrender.com/api';
+            const apiBase = 'https://shora-games-api.onrender.com/api';
             const bootstrapResponse = await fetch(apiBase + '/users/bootstrap', {
                 method: 'POST',
                 headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
