@@ -1,0 +1,34 @@
+# Authoritative game-round clock contract
+
+## Why this is required before attempt APIs
+
+The current lobby computes round boundaries with the browser's local `Date` and uses two ID formats:
+
+- Before pending settings activate: `round_1`, `round_2`, etc.
+- After pending settings activate: `round_<gameId>_<roundStartEpochMs>`.
+
+The first format repeats every calendar day. Since participation is stored under `rounds/{gameId}/{roundId}/players/{uid}`, a later day can reuse an old path and inherit prior participation or scores. The browser's local timezone also means two players can calculate different round IDs for the same instant.
+
+Do not implement an authenticated attempt endpoint until the round clock is shared and authoritative.
+
+## Required rules
+
+1. The backend is the authority for current time, round start, round end, round ID, and round status. Ignore client-supplied `roundEnd`, `roundNumber`, and status as proof.
+2. Shora's round calendar uses the explicit `Africa/Kigali` timezone. Never rely on the Render host's default timezone or a player's device timezone.
+3. Every round ID must be unique across days and across games. The canonical format should include the game ID and the UTC epoch millisecond of the round start, for example `round_<gameId>_<startEpochMs>`.
+4. Pending settings activate at their stored `effectiveAt` instant. The round starting at or after that anchor uses the pending duration, capacity, entry fee, distribution model, and bonus settings. A later admin edit must not change a round already opened.
+5. Store or derive one immutable round snapshot containing `roundId`, `startTime`, `endTime`, `entryFee`, `maxPlayers`, `platformFeePercent`, `distributionModel`, `prizeDistribution`, and `participationBonus`.
+6. The lobby must consume the backend's round response instead of independently deriving the competition round. Demo mode may remain local and must not claim an attempt.
+7. Deploy the clock transition at a round boundary. Preserve the current active round's legacy ID until it ends; do not silently move already joined players to a new ID during an active round.
+
+## Migration sequence
+
+1. Add and test the backend clock resolver with explicit timezone and pending-settings boundary tests.
+2. Add a read-only current-round API and compare its output against the lobby in staging.
+3. Update the lobby to use that response, while retaining a compatibility path for the active legacy round during rollout.
+4. Only then add authenticated attempt claiming and score submission using the backend-resolved round ID.
+5. Keep Tournament Management and its round/workflow logic unchanged.
+
+## Safety
+
+This clock contract does not make client-reported HTML5 scores cheat-proof. It only makes round identity and deadlines consistent. One-attempt enforcement and score integrity remain separate controls. Testing credits only; no real-money settlement.
