@@ -79,12 +79,19 @@ The join migration stores the game name, round times, round settings, prize sett
 
 ## Required deployment steps
 
-1. Review and apply `backend/migrations/20261231_game_round_attempts.sql` to Neon before enabling these endpoints.
-2. Deploy the main backend with `GAME_ROUND_ID_CUTOVER_AT` configured as an ISO 8601 UTC timestamp for the cutover.
-3. Confirm the main backend URL in `frontend/config.js` and verify health, current-round, attempt-claim, and score-submission behavior in testing.
-4. Deploy the frontend only after the backend and migration are ready.
+1. Review and apply all three additive Neon migrations:
+   - `backend/migrations/20261231_game_round_joins.sql`
+   - `backend/migrations/20261231_game_round_attempts.sql`
+   - `backend/migrations/20261231_game_round_results.sql`
+2. Configure the main Render backend with:
+   - `GAME_ROUND_ID_CUTOVER_AT`: ISO 8601 UTC cutover timestamp.
+   - `GAME_ROUND_WORKER_SECRET`: at least 32 random characters.
+   - `GAME_SCORE_SUBMISSION_GRACE_SECONDS`: 15 by default; accepted range 0–60.
+3. Deploy and verify `GET /api/health`, current-round, join, attempt claim, and score submission against the actual Render service URL.
+4. Configure a Render Cron Job to call `POST /api/internal/game-rounds/finalize` periodically with the `x-shora-worker-secret` header. Verify duplicate worker runs do not duplicate wallet credits.
+5. Deploy the frontend only after the backend, migrations, and worker are ready. Test with testing credits only.
 
-The draft PR has not been merged or deployed. If the migration is not applied, attempt claiming fails closed and competition attempts cannot start.
+The draft PR has not been merged or deployed. Do not apply the migrations or configure production services until the PR is reviewed and deployment is deliberately scheduled.
 
 ## Security limits
 
