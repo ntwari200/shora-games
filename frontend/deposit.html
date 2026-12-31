@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-    <title>Shora Games · Deposit</title>
+    <title>Shora Games · Testing Wallet</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <style>
@@ -59,24 +59,17 @@
     </div>
 </div>
 
-<div class="info-panel"><h3>Add Funds to Your Wallet</h3><p style="color: #888; font-size: 13px;">Select amount to deposit via MTN Mobile Money</p></div>
-
-<div class="amount-grid">
-    <div class="amount-option" data-amount="500">500 RWF</div>
-    <div class="amount-option" data-amount="1000">1,000 RWF</div>
-    <div class="amount-option" data-amount="2000">2,000 RWF</div>
-    <div class="amount-option" data-amount="5000">5,000 RWF</div>
-    <div class="amount-option" data-amount="10000">10,000 RWF</div>
-    <div class="amount-option" data-amount="20000">20,000 RWF</div>
+<div class="info-panel">
+    <h3>Testing Wallet</h3>
+    <p style="color:#888;font-size:13px;line-height:1.7;margin-top:10px;">
+        Shora Games is currently using testing credits only. Real-money deposits are disabled.
+        Your account receives its testing balance through the platform's wallet system.
+    </p>
 </div>
-
-<div class="mtn-payment" id="mtnPayment">
-    <div class="mtn-logo"><i class="fas fa-mobile-alt"></i> MTN MoMo</div>
-    <div style="flex: 1;">Pay with MTN Mobile Money</div>
-    <i class="fas fa-chevron-right"></i>
+<div class="info-panel" style="border:1px solid rgba(0,230,118,.25);">
+    <h3 style="color:#00E676;">Deposits are temporarily disabled</h3>
+    <p style="color:#aaa;font-size:13px;margin-top:8px;">No MTN or Airtel payment will be requested or processed during this testing phase.</p>
 </div>
-
-<button class="join-btn" id="depositBtn">Deposit Now</button>
 
 <div class="bottom-nav">
     <a href="dashboard.html"><i class="fas fa-home"></i><span>Home</span></a>
@@ -91,7 +84,6 @@
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js";
     import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
-    import { getDatabase, ref, get, child, update } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-database.js";
 
     const firebaseConfig = {
         apiKey: "AIzaSyDTcM9aUFhOpJTdQTSZAF_1XMEt6GL48Hs",
@@ -102,55 +94,45 @@
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
-    const db = getDatabase(app);
+    const API_BASE = 'https://shora-backend.onrender.com/api';
 
-    let selectedAmount = null, currentUser;
-
-    function showToast(msg, isError = false) {
+    function showToast(message) {
         const toast = document.getElementById('toast');
-        toast.textContent = msg;
+        toast.textContent = message;
         toast.style.display = 'block';
-        setTimeout(() => toast.style.display = 'none', 3000);
     }
-
-    function setButtonLoading(btn, loading) {
-        if (loading) {
-            btn.dataset.original = btn.innerHTML;
-            btn.innerHTML = '<span class="btn-loader"></span> Processing...';
-            btn.disabled = true;
-        } else {
-            btn.innerHTML = btn.dataset.original;
-            btn.disabled = false;
-        }
-    }
-
-    document.querySelectorAll('.amount-option').forEach(opt => {
-        opt.addEventListener('click', () => {
-            document.querySelectorAll('.amount-option').forEach(o => o.classList.remove('selected'));
-            opt.classList.add('selected');
-            selectedAmount = parseInt(opt.dataset.amount);
-        });
-    });
-
-    document.getElementById('depositBtn').addEventListener('click', async () => {
-        if (!selectedAmount) return showToast('Select an amount first', true);
-        const btn = document.getElementById('depositBtn');
-        setButtonLoading(btn, true);
-        const newBalance = (currentUser.balance || 0) + selectedAmount;
-        await update(ref(db, `users/${currentUser.uid}`), { balance: newBalance });
-        showToast(`✓ Deposited ${selectedAmount} RWF successfully!`);
-        setTimeout(() => window.location.href = 'profile.html', 1500);
-    });
 
     onAuthStateChanged(auth, async (user) => {
-        if (!user) window.location.href = 'login.html';
-        else {
-            const snapshot = await get(child(ref(db), `users/${user.uid}`));
-            if (snapshot.exists()) {
-                currentUser = snapshot.val();
-                currentUser.uid = user.uid;
-                document.getElementById('headerBalance').innerHTML = (currentUser.balance || 0) + ' RWF';
+        if (!user) {
+            window.location.href = 'login.html';
+            return;
+        }
+
+        try {
+            const token = await user.getIdToken();
+            const bootstrapResponse = await fetch(`${API_BASE}/users/bootstrap`, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+            });
+            const bootstrap = await bootstrapResponse.json().catch(() => ({}));
+            if (!bootstrapResponse.ok || !bootstrap.success) {
+                throw new Error(bootstrap.error || 'Wallet setup failed.');
             }
+
+            const response = await fetch(`${API_BASE}/wallet/me`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || !result.success || !result.wallet) {
+                throw new Error(result.error || 'Wallet could not be loaded.');
+            }
+
+            document.getElementById('headerBalance').textContent =
+                Number(result.wallet.balance).toLocaleString() + ' TEST CREDITS';
+        } catch (error) {
+            console.error('Testing wallet load failed:', error);
+            showToast(error.message || 'Could not load testing wallet.');
+        } finally {
             document.querySelector('.page-loader').classList.add('hidden');
         }
     });
