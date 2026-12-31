@@ -680,6 +680,8 @@ app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async 
     try {
         client = await pool.connect();
         await client.query('BEGIN');
+        // Serialize score acceptance with the round finalizer for this game+round.
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [gameId, roundId]);
         const found = await client.query(
             `SELECT id, game_id, round_id, user_id, attempt_token_hash, round_end_at, token_expires_at, status, score
              FROM game_round_attempts
@@ -712,6 +714,18 @@ app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async 
         if (attempt.status === 'score_pending' && Number(attempt.score) !== score) {
             await client.query('ROLLBACK');
             return res.status(409).json({ error: 'A different final score is already being processed' });
+        }
+        const finalizedResult = await client.query(
+            'SELECT 1 FROM game_round_results WHERE game_id = $1 AND round_id = $2',
+            [gameId, roundId]
+        );
+        if (finalizedResult.rows.length) {
+            if (attempt.status === 'score_pending' && Number(attempt.score) === score) {
+                await client.query('COMMIT');
+                return res.json({ saved: true, idempotent: true, score, attemptId: String(attempt.id) });
+            }
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'This round has already been finalized' });
         }
         if (attempt.status === 'claimed') {
             await client.query("UPDATE game_round_attempts SET status = 'score_pending', score = $2 WHERE id = $1", [attempt.id, score]);
