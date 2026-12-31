@@ -275,6 +275,9 @@ function createWalletRouter({ pool, admin, firebaseDb }) {
             }
 
             if (!firebaseDb) {
+                if (existingOperation.rows.length > 0 && existingOperation.rows[0].status === 'pending') {
+                    await refundPendingTournamentJoin(uid, tournamentId, operationKey);
+                }
                 return res.status(503).json({ error: 'Tournament service unavailable' });
             }
 
@@ -285,6 +288,9 @@ function createWalletRouter({ pool, admin, firebaseDb }) {
             ]);
 
             if (!tournamentSnapshot.exists()) {
+                if (existingOperation.rows.length > 0 && existingOperation.rows[0].status === 'pending') {
+                    await refundPendingTournamentJoin(uid, tournamentId, operationKey);
+                }
                 return res.status(404).json({ error: 'Tournament not found' });
             }
 
