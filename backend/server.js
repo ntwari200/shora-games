@@ -634,6 +634,37 @@ app.post('/api/games/:gameId/rounds/:roundId/attempt', requireFirebaseUser, asyn
     }
 });
 
+app.post('/api/games/:gameId/rounds/:roundId/attempt/start', requireFirebaseUser, async (req, res) => {
+    const { gameId, roundId } = req.params;
+    const uid = req.authUser.uid;
+    let tokenHash;
+    try { tokenHash = hashAttemptToken(req.body && req.body.attemptToken); }
+    catch (_) { return res.status(401).json({ error: 'A valid attempt token is required' }); }
+    try {
+        const { round, now } = await readAuthoritativeGameRound(gameId);
+        if (round.roundId !== roundId) return res.status(409).json({ code: 'ROUND_CHANGED', error: 'This is not the current round' });
+        if (!round.isOpen || now >= round.endTimeMs) return res.status(410).json({ code: 'ROUND_ENDED', error: 'The round has ended' });
+        const updated = await pool.query(
+            `UPDATE game_round_attempts
+             SET started_at = COALESCE(started_at, NOW())
+             WHERE game_id = $1 AND round_id = $2 AND user_id = $3
+               AND attempt_token_hash = $4 AND status = 'claimed'
+             RETURNING id, started_at`,
+            [gameId, roundId, uid, tokenHash]
+        );
+        if (!updated.rows.length) return res.status(409).json({ error: 'Attempt is not available to start' });
+        await firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid).update({
+            attemptStartedAt: updated.rows[0].started_at,
+            attemptClaimed: true
+        });
+        return res.json({ started: true, startedAt: updated.rows[0].started_at });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+        console.error('Unable to mark game attempt as started:', error);
+        return res.status(503).json({ error: 'Unable to confirm attempt start' });
+    }
+});
+
 app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async (req, res) => {
     const { gameId, roundId } = req.params;
     const uid = req.authUser.uid;
