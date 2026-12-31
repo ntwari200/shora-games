@@ -1,58 +1,55 @@
-# Game competition attempt API contract
+# Game competition attempt API
 
-This document defines the backend boundary required before the browser can submit a competition score or receive a testing-credit settlement. It is intentionally separate from Tournament Management.
+This document describes the first server-enforced competition attempt flow. It is Games-only and does not change Tournament Management.
 
-## Current integration blockers
+## Implemented in the draft PR
 
-- `frontend/config.js` currently points production requests at `https://shora-backend.onrender.com/api`. Confirm this is the deployed main backend before wiring any client call.
-- The current `backend/server.js` exposes tournament routes, but no game-round attempt or game-results routes.
-- The current lobby writes competition scores directly to Firebase from browser code. A modified browser can bypass the one-attempt UI and submit altered scores.
-- The lobby derives round boundaries in the browser's local timezone. The backend must not trust client-provided `roundEnd`, `roundId`, or round number as proof that a round is open.
-- The existing wallet balance is in Firebase, while the result archive/settlement schema is proposed for Neon. Those systems do not share a transaction. Do not mark a payout applied in Neon until an idempotent wallet receipt is confirmed.
-
-## Required authenticated endpoints
-
-All competition endpoints must require a Firebase ID token in `Authorization: Bearer <token>`. The backend verifies it with Firebase Admin and takes the UID exclusively from the verified token. Never accept a caller-supplied UID as identity.
-
-### Start an attempt
+### Claim one attempt
 
 `POST /api/games/:gameId/rounds/:roundId/attempt`
 
-- Resolve the round and its immutable settings snapshot on the server.
-- Verify game is active, round is open, user has joined this exact round, and no attempt has already been claimed.
-- Atomically claim the player's one-attempt marker in a trusted server-side store before returning a short-lived attempt token.
-- A repeated request returns `409 ATTEMPT_ALREADY_USED`, including after refresh, browser reopen, or direct wrapper URL access.
-- Demo mode must not call this endpoint and must never create an attempt marker.
+- Requires `Authorization: Bearer <Firebase ID token>`; Firebase Admin verifies the token and obtains the UID from the verified claims.
+- Resolves the round using backend time and the `Africa/Kigali` round resolver. It ignores caller-supplied time, round number, and user ID.
+- Requires an active game, an open current round, and an existing joined-player record for that exact round.
+- Creates one row in `game_round_attempts`, protected by a database unique constraint on `game_id + round_id + user_id`.
+- Returns a cryptographically random, one-attempt token. Only its SHA-256 hash is stored in Neon.
+- A second claim is rejected, even after page refresh or direct wrapper reopening.
+- The Firebase `attemptClaimed` field is only a display marker. The Neon unique constraint is the actual duplicate-attempt protection.
 
-### Submit the result
+### Submit one final score
 
 `POST /api/games/:gameId/rounds/:roundId/score`
 
-- Require the same verified Firebase UID and the short-lived attempt token bound to UID, game, round, and attempt ID.
-- Accept only one final score for the claimed attempt. Duplicate requests return the original receipt/result, not a second submission.
-- Check server-owned round deadline and score bounds. Do not trust a client timestamp or client round-end value.
-- Persist the score and consumed-attempt receipt before acknowledging success.
-- The server must reject late submissions and scores for another player's attempt.
+- Requires the same verified Firebase identity and the attempt token bound to that user, game, and round.
+- Accepts one final non-negative integer score, with a generic ceiling of 1,000,000,000.
+- Stores the score in Neon as `score_pending` before updating the Firebase player record through Firebase Admin.
+- Uses the attempt ID in the Firebase record to make retries safe if the backend fails after the Firebase write.
+- A repeated identical submission returns the original receipt; a different score is rejected.
+- Default submission grace is 15 seconds after the round deadline; `GAME_SCORE_SUBMISSION_GRACE_SECONDS` may tune it from 0 to 60 seconds.
+- Neon `game_round_attempts.score` is the authoritative accepted score for later ranking/settlement. Do not calculate winners from client-editable Firebase score fields.
 
-### Read results
+## Frontend behavior
 
-`GET /api/games/:gameId/rounds/:roundId/results`
+- Flappy Bird is the first wrapper wired to this API.
+- The lobby claims the attempt before opening Flappy Bird. The attempt token is held by the lobby and is not put in the wrapper URL.
+- Flappy Bird sends its final score to the lobby, which submits it to the authenticated backend endpoint.
+- At round timeout, the wrapper sends a timeout command to the game; the game reports Game Over and blocks the replay action in competition mode.
+- Demo mode does not claim an attempt, submit a score, or impose the one-attempt replay restriction.
+- Competition joining/playing for other games is temporarily disabled until their wrappers use the same secure score protocol. Their Demo buttons remain available.
 
-- Return only finalized, immutable results.
-- `GET /api/games/:gameId/results/latest` returns the latest finalized round.
-- `GET /api/games/:gameId/results/history` returns archived rounds with pagination.
-- A newer round result updates the latest pointer; it never deletes prior round results.
+## Required deployment steps
 
-## Wallet and settlement constraints
+1. Review and apply `backend/migrations/20261231_game_round_attempts.sql` to Neon before enabling these endpoints.
+2. Deploy the main backend with `GAME_ROUND_ID_CUTOVER_AT` configured as an ISO 8601 UTC timestamp for the cutover.
+3. Confirm the main backend URL in `frontend/config.js` and verify health, current-round, attempt-claim, and score-submission behavior in testing.
+4. Deploy the frontend only after the backend and migration are ready.
 
-1. The server snapshots entry fee, platform fee, distribution model, participation-bonus toggle, and round boundaries when a round is opened.
-2. Round finalization is idempotent, keyed by `gameId + roundId`, and protected against concurrent workers.
-3. Settlement rows are unique per round, user, and payout type.
-4. Firebase wallet changes need an atomic, idempotent receipt in the same trusted wallet record transaction. The current non-atomic read-then-set helper is not suitable.
-5. Neon and Firebase cannot be treated as one ACID transaction. Use a durable outbox/retry workflow and reconcile each wallet receipt before marking the Neon entry applied.
-6. The current permissive Firebase client write rules still let browser clients tamper with balances. Until wallet writes are locked to trusted backend code, this system is testing-only and must not handle real money.
-7. Tournament tables, endpoints, wallet workflow, and admin pages are out of scope and must remain unchanged.
+The draft PR has not been merged or deployed. If the migration is not applied, attempt claiming fails closed and competition attempts cannot start.
 
-## Anti-cheat boundary
+## Security limits
 
-Server-side one-attempt enforcement prevents replaying the endpoint, but it does not prove that a browser-based HTML5 game score is honest. A user can modify local JavaScript or game state. Stronger integrity requires server-authoritative gameplay or a verifiable replay/event protocol. Until that exists, describe the control as replay/duplicate prevention, not cheat-proof gameplay.
+This prevents duplicate attempt claims and duplicate score submissions. It does **not** make client-side HTML5 gameplay cheat-proof: a modified browser can still manipulate local game state or fabricate a score. Stronger anti-cheat requires server-authoritative gameplay or a verifiable replay/event protocol.
+
+The current Firebase client rules are permissive. Users may still tamper with Firebase-visible display fields. Later result ranking and settlement must use accepted Neon attempt rows, not Firebase client-writable scores. Do not enable real-money payouts. Testing credits only.
+
+Tournament Management routes, tables, pages, and workflows remain out of scope.
