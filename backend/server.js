@@ -295,6 +295,78 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
 });
 // Finalize ended rounds into immutable result snapshots and pending ledger entries.
 // This endpoint is intended for a Render Cron Job and never changes wallet balances.
+function toPublicGameRoundResult(row) {
+    if (!row) return null;
+    const settlement = row.settlement_snapshot || {};
+    const participants = Array.isArray(row.participants_snapshot) ? row.participants_snapshot : [];
+    const payouts = Array.isArray(settlement.payouts) ? settlement.payouts : [];
+    return {
+        gameId: row.game_id, roundId: row.round_id, gameName: row.game_name || '',
+        startedAt: row.started_at, endedAt: row.ended_at, entryFee: Number(row.entry_fee),
+        totalJoined: Number(row.total_joined), totalPlayed: Number(row.total_played),
+        totalCollected: Number(row.total_collected), platformFee: Number(row.platform_fee),
+        prizePool: Number(row.prize_pool), outcome: row.outcome,
+        settlementStatus: row.settlement_status,
+        players: payouts.map(player => ({
+            username: String(player.username || 'Player'),
+            score: player.score === null || player.score === undefined ? null : Number(player.score),
+            rank: player.rank === null || player.rank === undefined ? null : Number(player.rank),
+            prize: Number(player.prize || 0), refund: Number(player.refund || 0),
+            participationBonus: Number(player.participationBonus || 0), reason: player.reason || ''
+        })),
+        participants: participants.map(player => ({
+            username: String(player.username || 'Player'),
+            score: player.score === null || player.score === undefined ? null : Number(player.score),
+            hasPlayed: player.hasPlayed === true
+        }))
+    };
+}
+
+app.get('/api/games/:gameId/results/latest', async (req, res) => {
+    try {
+        const result = await pool.query(
+            `SELECT result.* FROM game_latest_round_results AS latest
+             JOIN game_round_results AS result
+               ON result.game_id = latest.game_id AND result.round_id = latest.round_id
+             WHERE latest.game_id = $1`,
+            [req.params.gameId]
+        );
+        return res.json({ result: toPublicGameRoundResult(result.rows[0] || null) });
+    } catch (error) {
+        console.error('Unable to load latest game round result:', error);
+        return res.status(503).json({ error: 'Latest round results are temporarily unavailable' });
+    }
+});
+
+app.get('/api/games/:gameId/results/history', async (req, res) => {
+    const requested = Number(req.query.limit || 10);
+    const limit = Number.isSafeInteger(requested) ? Math.max(1, Math.min(50, requested)) : 10;
+    try {
+        const result = await pool.query(
+            `SELECT * FROM game_round_results WHERE game_id = $1
+             ORDER BY ended_at DESC LIMIT $2`,
+            [req.params.gameId, limit]
+        );
+        return res.json({ results: result.rows.map(toPublicGameRoundResult) });
+    } catch (error) {
+        console.error('Unable to load game round history:', error);
+        return res.status(503).json({ error: 'Round history is temporarily unavailable' });
+    }
+});
+
+app.get('/api/games/:gameId/results/:roundId', async (req, res) => {
+    try {
+        const result = await pool.query(
+            'SELECT * FROM game_round_results WHERE game_id = $1 AND round_id = $2',
+            [req.params.gameId, req.params.roundId]
+        );
+        if (!result.rows.length) return res.status(404).json({ error: 'Round result not found' });
+        return res.json({ result: toPublicGameRoundResult(result.rows[0]) });
+    } catch (error) {
+        console.error('Unable to load game round result:', error);
+        return res.status(503).json({ error: 'Round result is temporarily unavailable' });
+    }
+});
 app.post('/api/internal/game-rounds/finalize', async (req, res) => {
     const expectedSecret = process.env.GAME_ROUND_WORKER_SECRET || '';
     const suppliedSecret = String(req.headers['x-shora-worker-secret'] || '');
