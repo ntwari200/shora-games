@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS game_round_joins (
     user_id TEXT NOT NULL,
     entry_fee BIGINT NOT NULL CHECK (entry_fee >= 0),
     game_name TEXT NOT NULL DEFAULT '',
+    username TEXT NOT NULL DEFAULT 'Player',
     round_started_at TIMESTAMPTZ,
     round_end_at TIMESTAMPTZ,
     settings_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -30,3 +31,4 @@ ALTER TABLE game_round_joins ADD COLUMN IF NOT EXISTS round_started_at TIMESTAMP
 ALTER TABLE game_round_joins ADD COLUMN IF NOT EXISTS round_end_at TIMESTAMPTZ;
 ALTER TABLE game_round_joins ADD COLUMN IF NOT EXISTS settings_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE game_round_joins ADD COLUMN IF NOT EXISTS prize_distribution_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE game_round_joins ADD COLUMN IF NOT EXISTS username TEXT NOT NULL DEFAULT 'Player';
