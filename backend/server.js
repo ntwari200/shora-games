@@ -462,12 +462,14 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
                 walletEntriesFailed++;
             }
         }
+        const walletEntriesPending = Math.max(0, pendingEntries.rows.length - walletEntriesApplied - walletEntriesFailed);
         return res.json({
             processed: finalized.length,
             results: finalized,
             walletEntriesApplied,
             walletEntriesFailed,
-            walletCreditsApplied: walletEntriesFailed === 0
+            walletEntriesPending,
+            walletCreditsApplied: walletEntriesFailed === 0 && walletEntriesPending === 0
         });
     } catch (error) {
         try { await client.query('ROLLBACK'); } catch (_) {}
