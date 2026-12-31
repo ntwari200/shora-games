@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const { Pool } = require('pg');
 const admin = require('firebase-admin');
+const { resolveGameRound } = require('./game-round-clock');
 require('dotenv').config();
 
 const app = express();
@@ -133,6 +134,51 @@ async function recalculatePositions(tournamentId) {
 // ============================================
 // API ROUTES
 // ============================================
+// ============================================
+// GAME ROUND CLOCK (read-only; no wallet or tournament writes)
+// ============================================
+
+app.get('/api/games/:gameId/current-round', async (req, res) => {
+    try {
+        if (!firebaseDb) {
+            return res.status(503).json({ error: 'Game round service is unavailable' });
+        }
+
+        // Required for a safe rollout: keep the in-progress legacy round ID
+        // until its end, then issue canonical game+timestamp IDs.
+        const cutoverAt = process.env.GAME_ROUND_ID_CUTOVER_AT;
+        if (!cutoverAt || !Number.isFinite(Date.parse(cutoverAt))) {
+            return res.status(503).json({
+                error: 'Game round clock is not configured',
+                requiredConfiguration: 'GAME_ROUND_ID_CUTOVER_AT'
+            });
+        }
+
+        const gameId = req.params.gameId;
+        const snapshot = await firebaseDb.ref('games/' + gameId).once('value');
+        if (!snapshot.exists()) {
+            return res.status(404).json({ error: 'Game not found' });
+        }
+
+        const game = snapshot.val() || {};
+        const serverNow = Date.now();
+        const round = resolveGameRound({
+            gameId,
+            game,
+            now: serverNow,
+            legacyIdCutoverAt: cutoverAt
+        });
+
+        return res.json({
+            ...round,
+            serverTime: new Date(serverNow).toISOString()
+        });
+    } catch (error) {
+        console.error('Error resolving current game round:', error);
+        return res.status(500).json({ error: 'Unable to resolve current game round' });
+    }
+});
+
 
 // Health Check
 app.get('/api/health', async (req, res) => {
