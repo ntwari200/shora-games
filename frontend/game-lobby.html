@@ -659,6 +659,7 @@
         let allGames = [];
         let userJoinedRounds = {};
         let countdownIntervals = {};
+        let activeGameWindow = null;
 
         // ========================================
         // AUTH STATE
@@ -1452,10 +1453,7 @@
                     return;
                 }
 
-                if (snapshot.val().hasPlayed === true) {
-                    showToast('❌ You already played in this round!', 'error');
-                    return;
-                }
+                // Multiple attempts are allowed; each submitted score updates the best score.
             } catch (error) {
                 console.error('Error checking player status:', error);
                 showToast('Error checking player status', 'error');
@@ -1492,11 +1490,13 @@
 
             // Open the game with the correct wrapper
             const userId = currentUser.uid;
-            const gameUrl = `${wrapperUrl}?game=${encodeURIComponent(gameId)}&user=${userId}&round=${game.currentRound.roundNumber}`;
+            const roundEnd = encodeURIComponent(game.currentRound.endTime);
+            const roundIdParam = encodeURIComponent(roundId);
+            const gameUrl = `${wrapperUrl}?game=${encodeURIComponent(gameId)}&user=${encodeURIComponent(userId)}&round=${game.currentRound.roundNumber}&roundId=${roundIdParam}&roundEnd=${roundEnd}`;
             
-            const gameWindow = window.open(gameUrl, '_blank');
+            activeGameWindow = window.open(gameUrl, '_blank');
             
-            if (!gameWindow) {
+            if (!activeGameWindow) {
                 showToast('⚠️ Please allow pop-ups for this site', 'error');
                 return;
             }
@@ -1506,6 +1506,41 @@
         
 
         
+        // Accept competition score messages only from the popup opened by this lobby.
+        window.addEventListener('message', async function(event) {
+            if (event.origin !== window.location.origin || event.source !== activeGameWindow) return;
+            const data = event.data;
+            if (!data || data.type !== 'shoraCompetitionScore') return;
+            const reject = (message) => {
+                try { event.source.postMessage({ type: 'competitionScoreSaveFailed', message }, window.location.origin); } catch (_) {}
+            };
+            try {
+                if (!currentUser || data.userId !== currentUser.uid) return reject('Player identity could not be verified.');
+                const game = allGames.find(item => item.id === data.gameId);
+                if (!game || !game.currentRound || data.roundId !== game.currentRound.roundId) return reject('This is not the current round.');
+                const roundEndMs = new Date(game.currentRound.endTime).getTime();
+                if (!Number.isFinite(roundEndMs) || Date.now() >= roundEndMs) return reject('The round has ended. Score not saved.');
+                const submittedScore = Number(data.score);
+                if (!Number.isSafeInteger(submittedScore) || submittedScore < 0) return reject('Invalid score.');
+                const playerRef = ref(db, `rounds/${data.gameId}/${data.roundId}/players/${currentUser.uid}`);
+                const playerSnapshot = await get(playerRef);
+                if (!playerSnapshot.exists()) return reject('You have not joined this round.');
+                const player = playerSnapshot.val();
+                const oldBest = Number(player.bestScore ?? player.score ?? 0);
+                const bestScore = Math.max(Number.isSafeInteger(oldBest) && oldBest >= 0 ? oldBest : 0, submittedScore);
+                await update(playerRef, {
+                    score: bestScore, bestScore, lastScore: submittedScore, hasPlayed: true,
+                    lastPlayedAt: new Date().toISOString(), attempts: (Number(player.attempts) || 0) + 1
+                });
+                event.source.postMessage({ type: 'competitionScoreSaved', bestScore }, window.location.origin);
+                showToast(`Competition score saved: ${bestScore}`, 'success');
+                loadGames();
+            } catch (error) {
+                console.error('Competition score save failed:', error);
+                reject('Could not save your score. Please try again.');
+            }
+        });
+
         // OPEN DEMO - DYNAMIC WRAPPER SELECTION
         // ========================================
 
