@@ -326,7 +326,6 @@ window.onload = function(){
 	mode = 2;
 	delta = 0;
 	initCanvas();
-	//document.getElementById("hidden").onclick = hidden;
 	window.onresize = function() {
 		canvas.width = width = window.innerWidth;
 		canvas.height = height = window.innerHeight;
