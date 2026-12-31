@@ -2027,8 +2027,14 @@
 
         onAuthStateChanged(auth, async (user) => {
             if (user) {
+                await user.reload();
+                if (!user.emailVerified) {
+                    window.location.href = 'verify-email.html';
+                    return;
+                }
                 currentUser = user;
                 await loadUserData(user.uid);
+                await loadTestingWallet(user);
                 loadTournaments();
                 updateUI();
             } else {
@@ -2047,7 +2053,7 @@
                 if (snapshot.exists()) {
                     const data = snapshot.val();
                     userData = {
-                        balance: data.balance || 0,
+                        balance: 0,
                         username: data.username || 'Player',
                         email: data.email || '',
                         phone: data.phone || '',
@@ -2073,10 +2079,37 @@
                     }
                 }
                 document.getElementById('navUsername').textContent = userData.username;
-                document.getElementById('balanceDisplay').textContent = userData.balance.toLocaleString();
+                document.getElementById('balanceDisplay').textContent = userData.balance.toLocaleString() + ' TEST CREDITS';
             } catch (error) {
                 console.error('Error loading user data:', error);
             }
+        }
+
+        const SHORA_API_BASE = 'https://shora-backend.onrender.com/api';
+
+        async function loadTestingWallet(user) {
+            const token = await user.getIdToken(true);
+            const bootstrapResponse = await fetch(SHORA_API_BASE + '/users/bootstrap', {
+                method: 'POST',
+                headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+            });
+            const bootstrap = await bootstrapResponse.json().catch(() => ({}));
+            if (!bootstrapResponse.ok || !bootstrap.success) {
+                throw new Error(bootstrap.error || 'Could not initialize testing wallet.');
+            }
+
+            const response = await fetch(SHORA_API_BASE + '/wallet/me', {
+                headers: { Authorization: 'Bearer ' + token }
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || !result.success || !result.wallet) {
+                throw new Error(result.error || 'Could not load testing wallet.');
+            }
+
+            userData.balance = Number(result.wallet.balance) || 0;
+            document.getElementById('balanceDisplay').textContent =
+                userData.balance.toLocaleString() + ' TEST CREDITS';
+            return result.wallet;
         }
 
         // ========================================
@@ -2873,89 +2906,57 @@ window.joinTournament = async function(tournamentId) {
         showToast('Please login first', 'error');
         return;
     }
-    
+
     const tournament = allTournaments.find(t => t.id === tournamentId);
     if (!tournament) {
         showToast('Tournament not found', 'error');
         return;
     }
-    
-    if (tournament.status !== 'live') {
-        showToast('Tournament is not active', 'error');
+
+    if (tournament.status !== 'live' || tournament.locked) {
+        showToast('Tournament is not open for joining', 'error');
         return;
     }
-    
-    if (tournament.locked) {
-        showToast('Tournament is locked', 'error');
-        return;
-    }
-    
-    const entryFee = tournament.entryFee || 100;
-    
-    // Check balance
-    if (userData.balance < entryFee) {
-        showToast(`Insufficient balance! Need ${entryFee} RWF`, 'error');
-        return;
-    }
-    
-    // Check if tournament is full
-    const playerCount = tournament.players ? Object.keys(tournament.players).length : 0;
-    if (playerCount >= (tournament.maxPlayers || 50)) {
-        showToast('Tournament is full!', 'error');
-        return;
-    }
-    
-    // Check if already joined
+
     if (tournament.players && tournament.players[currentUser.uid]) {
         showToast('You already joined this tournament!', 'error');
         return;
     }
-    
+
     try {
-        // Deduct entry fee
-        const newBalance = userData.balance - entryFee;
-        await update(ref(db, `users/${currentUser.uid}`), { balance: newBalance });
-        userData.balance = newBalance;
-        document.getElementById('balanceDisplay').textContent = newBalance.toLocaleString();
-        
-        // Add player to tournament
-        const playerData = {
-            username: userData.username,
-            joinedAt: new Date().toISOString(),
-            hasPlayed: false,
-            score: 0,
-            rank: 0
-        };
-        
-        const tournamentRef = ref(db, `tournaments/${tournamentId}/players/${currentUser.uid}`);
-        await set(tournamentRef, playerData);
-        
-        // Update player count
-        const newCount = playerCount + 1;
-        await update(ref(db, `tournaments/${tournamentId}`), {
-            currentPlayers: newCount,
-            updatedAt: new Date().toISOString()
-        });
-        
-        // Update user's current event
-        await update(ref(db, `users/${currentUser.uid}`), {
+        const token = await currentUser.getIdToken(true);
+        const response = await fetch(
+            SHORA_API_BASE + '/tournaments/' + encodeURIComponent(tournamentId) + '/join',
+            {
+                method: 'POST',
+                headers: {
+                    Authorization: 'Bearer ' + token,
+                    'Content-Type': 'application/json'
+                }
+            }
+        );
+
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success !== true) {
+            throw new Error(result.error || 'Tournament entry failed.');
+        }
+
+        userData.balance = Number(result.balance) || 0;
+        document.getElementById('balanceDisplay').textContent =
+            userData.balance.toLocaleString() + ' TEST CREDITS';
+
+        // Keep the existing tournament gameplay metadata behavior.
+        await update(ref(db, 'users/' + currentUser.uid), {
             currentEventId: tournamentId
         });
-        
-        showToast(`✅ Joined tournament! Entry fee: ${entryFee} RWF`, 'success');
-        
-        // Reload tournaments to update UI
-        loadTournaments();
-        
-        // ===== AUTO-OPEN GAME AFTER JOIN =====
-        // Open the game immediately after joining
-        setTimeout(() => {
-            playGame(tournamentId);
-        }, 1500);
-        
+
+        showToast('Joined tournament! Entry fee: ' + (tournament.entryFee || 100) + ' TEST CREDITS', 'success');
+
+        // Firebase's existing live listener will refresh the player list.
+        setTimeout(() => playGame(tournamentId), 1500);
     } catch (error) {
         console.error('Error joining tournament:', error);
-        showToast('Error joining tournament. Please try again.', 'error');
+        showToast(error.message || 'Could not join tournament.', 'error');
     }
 };
 
