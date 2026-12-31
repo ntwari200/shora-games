@@ -1,0 +1,29 @@
+name: Game round settlement tests
+
+on:
+  pull_request:
+    paths:
+      - "backend/round-settlement.js"
+      - "backend/round-settlement.test.js"
+      - "backend/package.json"
+      - ".github/workflows/game-round-settlement.yml"
+  push:
+    branches: [main, feature/game-round-results-settlement]
+    paths:
+      - "backend/round-settlement.js"
+      - "backend/round-settlement.test.js"
+      - "backend/package.json"
+      - ".github/workflows/game-round-settlement.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm test
