@@ -211,9 +211,26 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
                 await client.query('ROLLBACK');
                 return res.status(409).json({ code: 'ROUND_FULL', error: 'This round is full' });
             }
-            const inserted = await client.query('INSERT INTO game_round_joins (game_id, round_id, user_id, entry_fee) VALUES ($1, $2, $3, $4) RETURNING *', [gameId, roundId, uid, entryFee]);
+            const inserted = await client.query(
+                `INSERT INTO game_round_joins
+                    (game_id, round_id, user_id, entry_fee, game_name, round_started_at, round_end_at, settings_snapshot, prize_distribution_snapshot)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)
+                 RETURNING *`,
+                [gameId, roundId, uid, entryFee, String(game.name || ''), round.startTime, round.endTime,
+                    JSON.stringify(round.settings || {}), JSON.stringify(round.prizeDistribution || {})]
+            );
             joinRow = inserted.rows[0];
         }
+        await client.query(
+            `UPDATE game_round_joins
+             SET game_name = $2, round_started_at = COALESCE(round_started_at, $3),
+                 round_end_at = COALESCE(round_end_at, $4),
+                 settings_snapshot = CASE WHEN settings_snapshot = '{}'::jsonb THEN $5::jsonb ELSE settings_snapshot END,
+                 prize_distribution_snapshot = CASE WHEN prize_distribution_snapshot = '{}'::jsonb THEN $6::jsonb ELSE prize_distribution_snapshot END
+             WHERE id = $1`,
+            [joinRow.id, String(game.name || ''), round.startTime, round.endTime,
+                JSON.stringify(round.settings || {}), JSON.stringify(round.prizeDistribution || {})]
+        );
         await client.query('COMMIT');
         client.release();
         client = null;
