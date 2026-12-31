@@ -189,17 +189,6 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
         const maxPlayers = Number(round.settings.maxPlayers ?? 50);
         if (!Number.isSafeInteger(entryFee) || entryFee < 0 || !Number.isSafeInteger(maxPlayers) || maxPlayers < 1) return res.status(503).json({ error: 'Round entry settings are invalid' });
         const playerRef = firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid);
-        const existingPlayer = await playerRef.once('value');
-        if (existingPlayer.exists()) {
-            const existing = existingPlayer.val() || {};
-            if (existing.joinId) {
-                await pool.query(
-                    "UPDATE game_round_joins SET status = 'joined', joined_at = COALESCE(joined_at, NOW()) WHERE id = $1 AND game_id = $2 AND round_id = $3 AND user_id = $4",
-                    [existing.joinId, gameId, roundId, uid]
-                );
-            }
-            return res.status(409).json({ code: 'ALREADY_JOINED', error: 'You already joined this round' });
-        }
         client = await pool.connect();
         await client.query('BEGIN');
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [gameId, roundId]);
@@ -219,6 +208,20 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
         await client.query('COMMIT');
         client.release();
         client = null;
+
+        // Reserve the player path before wallet debit. Retries can resume this
+        // reservation, while an older browser cannot create a competing record.
+        const playerData = {
+            username: 'Player', joinedAt: new Date().toISOString(), entryFee,
+            currency: 'TEST_CREDIT', joinId: String(joinRow.id),
+            joinStatus: 'joining', hasPlayed: false, score: 0
+        };
+        const playerTransaction = await playerRef.transaction(current => current || playerData);
+        const storedPlayer = playerTransaction.snapshot.val() || {};
+        if (String(storedPlayer.joinId || '') !== String(joinRow.id)) {
+            return res.status(409).json({ code: 'ALREADY_JOINED', error: 'A different player record already exists for this round' });
+        }
+
         const userRef = firebaseDb.ref('users/' + uid);
         const receiptKey = gameId + '__' + roundId;
         const receiptAt = new Date().toISOString();
@@ -234,15 +237,17 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
         const walletUser = walletTransaction.snapshot.val() || {};
         const walletReceipt = walletUser.gameJoinReceipts?.[receiptKey];
         if (!walletReceipt || String(walletReceipt.joinId) !== String(joinRow.id)) {
-            if (walletDecision?.status === 'insufficient-balance' || Number(walletUser.balance) < entryFee) return res.status(402).json({ code: 'INSUFFICIENT_BALANCE', error: 'Insufficient testing credits' });
+            if (walletDecision?.status === 'insufficient-balance' || Number(walletUser.balance) < entryFee) {
+                await playerRef.transaction(current =>
+                    current && String(current.joinId || '') === String(joinRow.id) && current.joinStatus === 'joining' ? null : current
+                );
+                return res.status(402).json({ code: 'INSUFFICIENT_BALANCE', error: 'Insufficient testing credits' });
+            }
             if (walletDecision?.status === 'receipt-conflict') return res.status(409).json({ error: 'Wallet join receipt conflicts with this reservation. Contact support.' });
             return res.status(503).json({ error: 'Wallet receipt could not be confirmed. Retry safely.' });
         }
         await pool.query("UPDATE game_round_joins SET status = 'charged', charged_at = COALESCE(charged_at, NOW()) WHERE id = $1 AND status <> 'joined'", [joinRow.id]);
-        const playerData = { username: walletUser.username || 'Player', joinedAt: walletReceipt.joinedAt || receiptAt, entryFee, currency: 'TEST_CREDIT', joinId: String(joinRow.id), hasPlayed: false, score: 0 };
-        const playerTransaction = await playerRef.transaction(current => current || playerData);
-        const storedPlayer = playerTransaction.snapshot.val() || {};
-        if (String(storedPlayer.joinId || '') !== String(joinRow.id)) return res.status(409).json({ error: 'A different player record already exists for this round' });
+        await playerRef.update({ username: walletUser.username || 'Player', joinedAt: walletReceipt.joinedAt || receiptAt, joinStatus: 'joined' });
         await pool.query("UPDATE game_round_joins SET status = 'joined', joined_at = COALESCE(joined_at, NOW()) WHERE id = $1", [joinRow.id]);
         return res.status(201).json({ joined: true, alreadyJoined: false, roundId, entryFee, balance: walletUser.balance });
     } catch (error) {
