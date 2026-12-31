@@ -5,6 +5,8 @@ on:
     paths:
       - "backend/round-settlement.js"
       - "backend/round-settlement.test.js"
+      - "backend/game-round-clock.js"
+      - "backend/game-round-clock.test.js"
       - "backend/package.json"
       - ".github/workflows/game-round-settlement.yml"
   push:
