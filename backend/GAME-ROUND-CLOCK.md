@@ -15,7 +15,7 @@ Do not implement an authenticated attempt endpoint until the round clock is shar
 
 1. The backend is the authority for current time, round start, round end, round ID, and round status. Ignore client-supplied `roundEnd`, `roundNumber`, and status as proof.
 2. Shora's round calendar uses the explicit `Africa/Kigali` timezone. Never rely on the Render host's default timezone or a player's device timezone.
-3. Every round ID must be unique across days and across games. The canonical format should include the game ID and the UTC epoch millisecond of the round start, for example `round_<gameId>_<startEpochMs>`.
+3. Every new round ID must be unique across days and across games. The canonical format includes the game ID and UTC epoch millisecond of round start, for example `round_<gameId>_<startEpochMs>`. For rollout, configure `GAME_ROUND_ID_CUTOVER_AT` to the deployment instant and pass it as `legacyIdCutoverAt`: a base-settings round that began before cutover retains its legacy `round_<number>` ID until it ends; the first round starting at/after cutover uses the canonical ID. Pending-settings rounds already use the canonical format.
 4. Pending settings activate at their stored `effectiveAt` instant. The round starting at or after that anchor uses the pending duration, capacity, entry fee, distribution model, and bonus settings. A later admin edit must not change a round already opened.
 5. Store or derive one immutable round snapshot containing `roundId`, `startTime`, `endTime`, `entryFee`, `maxPlayers`, `platformFeePercent`, `distributionModel`, `prizeDistribution`, and `participationBonus`.
 6. The lobby must consume the backend's round response instead of independently deriving the competition round. Demo mode may remain local and must not claim an attempt.
@@ -23,7 +23,7 @@ Do not implement an authenticated attempt endpoint until the round clock is shar
 
 ## Migration sequence
 
-1. Add and test the backend clock resolver with explicit timezone and pending-settings boundary tests.
+1. Add and test the backend clock resolver with explicit timezone, pending-settings, and legacy-ID cutover boundary tests.
 2. Add a read-only current-round API and compare its output against the lobby in staging.
 3. Update the lobby to use that response, while retaining a compatibility path for the active legacy round during rollout.
 4. Only then add authenticated attempt claiming and score submission using the backend-resolved round ID.
