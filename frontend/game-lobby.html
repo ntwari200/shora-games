@@ -737,7 +737,7 @@
                 if (game.status === 'inactive') continue;
                 
                 // Get current round info
-                const currentRound = getCurrentRound(game);
+                const currentRound = getCurrentRound(game, id);
                 
                 // Check if user has joined this round
                 const userHasJoined = currentUser && currentRound?.roundId && 
@@ -826,7 +826,7 @@
         // GET CURRENT ROUND - JOIN ANYTIME
         // ========================================
 
-        function getCurrentRound(game) {
+        function getCurrentRound(game, gameId = 'game') {
             const now = new Date();
             const baseSettings = game.roundSettings || {};
             const pending = game.pendingRoundSettings;
@@ -840,7 +840,7 @@
                 roundIndex = Math.floor((now.getTime() - effectiveAt) / (duration * 60000));
                 roundStart = new Date(anchor.getTime() + roundIndex * duration * 60000);
                 roundEnd = new Date(roundStart.getTime() + duration * 60000);
-                roundId = `round_${roundStart.getTime()}`;
+                roundId = `round_${gameId}_${roundStart.getTime()}`;
             } else {
                 const dayStart = new Date(now); dayStart.setHours(0,0,0,0);
                 roundIndex = Math.floor((now.getHours()*60 + now.getMinutes()) / duration);
@@ -910,7 +910,7 @@
             console.log(`   Locked: ${game.locked}`);
             console.log(`   Status: ${game.status}`);
             
-            const round = getCurrentRound(game);
+            const round = getCurrentRound(game, gameId);
             console.log(`   Round #${round.roundNumber}`);
             console.log(`   Join Start: ${new Date(round.joinStart).toLocaleTimeString()}`);
             console.log(`   Start Time: ${new Date(round.startTime).toLocaleTimeString()}`);
