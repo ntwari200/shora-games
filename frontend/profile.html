@@ -63,7 +63,7 @@
 <div class="main-header">
     <div class="logo"><i class="fas fa-gamepad"></i> SHORA</div>
     <div class="wallet-area">
-        <span class="balance-header" id="headerBalance">0 RWF</span>
+        <span class="balance-header" id="headerBalance">0 TEST CREDITS</span>
         <div class="avatar-icon" onclick="window.location.href='profile.html'"><i class="fas fa-user"></i></div>
     </div>
 </div>
@@ -83,8 +83,8 @@
 </div>
 
 <div class="action-buttons">
-    <div class="action-btn" onclick="window.location.href='deposit.html'">Deposit</div>
-    <div class="action-btn" onclick="window.location.href='withdraw.html'">Withdraw</div>
+    <div class="action-btn" onclick="window.location.href='deposit.html'">Deposits Disabled</div>
+    <div class="action-btn" onclick="window.location.href='withdraw.html'">Withdrawals Disabled</div>
 </div>
 
 <div class="bottom-nav">
@@ -116,25 +116,40 @@
     onAuthStateChanged(auth, async (user) => {
         if (!user) window.location.href = 'login.html';
         else {
-            const snapshot = await get(child(ref(db), `users/${user.uid}`));
-            if (snapshot.exists()) {
-                const data = snapshot.val();
-                document.getElementById('profileContent').innerHTML = `
-                    <div class="profile-header">
-                        <div class="avatar-large"><i class="fas fa-user"></i></div>
-                        <h2>${data.username}</h2>
-                        <p style="color: #888;">${data.email}</p>
-                    </div>
-                    <div class="info-panel">
-                        <div class="info-row"><span>💰 Available Balance</span><span class="balance-large">${data.balance || 0} RWF</span></div>
-                        <div class="info-row"><span>🏆 Total Winnings</span><span>${data.totalWinnings || 0} RWF</span></div>
-                        <div class="info-row"><span>🎮 Games Played</span><span>${data.gamesPlayed || 0}</span></div>
-                        <div class="info-row"><span>⭐ Win Rate</span><span>${data.winRate || 0}%</span></div>
-                    </div>
-                `;
-                document.getElementById('headerBalance').innerHTML = (data.balance || 0) + ' RWF';
+            try {
+                await user.reload();
+                if (!user.emailVerified) { window.location.href = 'verify-email.html'; return; }
+                const token = await user.getIdToken();
+                const apiBase = 'https://shora-backend.onrender.com/api';
+                const bootstrapResponse = await fetch(apiBase + '/users/bootstrap', {
+                    method: 'POST',
+                    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+                });
+                const bootstrap = await bootstrapResponse.json().catch(() => ({}));
+                if (!bootstrapResponse.ok || !bootstrap.success) throw new Error(bootstrap.error || 'Wallet setup failed.');
+                const walletResponse = await fetch(apiBase + '/wallet/me', { headers: { Authorization: 'Bearer ' + token } });
+                const walletResult = await walletResponse.json().catch(() => ({}));
+                if (!walletResponse.ok || !walletResult.success || !walletResult.wallet) throw new Error(walletResult.error || 'Wallet could not be loaded.');
+                const snapshot = await get(child(ref(db), `users/${user.uid}`));
+                const data = snapshot.exists() ? snapshot.val() : {};
+                const balance = Number(walletResult.wallet.balance) || 0;
+                const username = data.username || user.displayName || 'Player';
+                const email = data.email || user.email || '';
+                const safe = (value) => String(value).replace(/[&<>\"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[character]));
+                document.getElementById('profileContent').innerHTML =
+                    '<div class="profile-header"><div class="avatar-large"><i class="fas fa-user"></i></div><h2>' + safe(username) + '</h2><p style="color:#888;">' + safe(email) + '</p></div>' +
+                    '<div class="info-panel">' +
+                    '<div class="info-row"><span>💰 Available Balance</span><span class="balance-large">' + balance.toLocaleString() + ' TEST CREDITS</span></div>' +
+                    '<div class="info-row"><span>🏆 Total Winnings</span><span>' + (Number(data.totalWinnings) || 0).toLocaleString() + ' TEST CREDITS</span></div>' +
+                    '<div class="info-row"><span>🎮 Games Played</span><span>' + (Number(data.gamesPlayed) || 0) + '</span></div>' +
+                    '<div class="info-row"><span>⭐ Win Rate</span><span>' + (Number(data.winRate) || 0) + '%</span></div></div>';
+                document.getElementById('headerBalance').textContent = balance.toLocaleString() + ' TEST CREDITS';
+            } catch (error) {
+                console.error('Profile load failed:', error);
+                document.getElementById('profileContent').textContent = 'Could not load your profile or testing wallet. Please try again.';
+            } finally {
+                document.querySelector('.page-loader').classList.add('hidden');
             }
-            document.querySelector('.page-loader').classList.add('hidden');
         }
     });
 </script>
