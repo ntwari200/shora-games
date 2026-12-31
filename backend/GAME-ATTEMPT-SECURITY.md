@@ -51,6 +51,14 @@ The Neon reservation and Firebase wallet cannot share a single distributed ACID 
 - Demo mode does not claim an attempt, submit a score, or impose the one-attempt replay restriction.
 - Competition joining/playing for other games is temporarily disabled until their wrappers use the same secure score protocol. Their Demo buttons remain available.
 
+## Public results endpoints
+
+- `GET /api/games/:gameId/results/latest` returns the latest finalized round result.
+- `GET /api/games/:gameId/results/history?limit=20` returns up to 50 archived results, newest first.
+- `GET /api/games/:gameId/results/:roundId` returns one archived round result.
+
+These endpoints return public display fields only (player display names, scores, ranks, prizes, refunds, bonuses, and round totals). Firebase UIDs and wallet receipts are not exposed. The lobby polls the latest endpoint and lets players open earlier results from the archive.
+
 ## Round finalization worker
 
 `POST /api/internal/game-rounds/finalize`
