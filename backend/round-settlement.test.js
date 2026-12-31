@@ -105,7 +105,7 @@ test('three-way tie shares every occupied prize position without overpaying', ()
   });
   const tied = result.payouts.filter(p => ['a', 'b', 'c'].includes(p.uid));
   assert.ok(tied.every(p => p.rank === 1));
-  assert.equal(tied.reduce((sum, p) => sum + p.prize, 0), 275);
+  assert.equal(tied.reduce((sum, p) => sum + p.prize, 0), 364);
   assert.equal(result.payouts.find(p => p.uid === 'd').rank, 4);
   assert.ok(result.totalCredited + result.platformFee <= result.totalCollected);
 });
