@@ -304,7 +304,7 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
         const due = await client.query(
             `SELECT game_id, round_id, MIN(round_end_at) AS round_end_at
              FROM game_round_joins
-             WHERE round_end_at IS NOT NULL AND round_end_at <= $1
+             WHERE round_end_at IS NOT NULL AND round_end_at <= $1 AND status IN ('reserved', 'charged', 'joined')
              GROUP BY game_id, round_id
              ORDER BY MIN(round_end_at) ASC
              LIMIT 50`,
@@ -333,6 +333,10 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
                 if (receipt && String(receipt.joinId) === String(join.id)) {
                     await client.query("UPDATE game_round_joins SET status = 'charged', charged_at = COALESCE(charged_at, NOW()) WHERE id = $1", [join.id]);
                     join.status = 'charged';
+                } else {
+                    // A reservation without a wallet receipt was never charged; close it.
+                    await client.query("UPDATE game_round_joins SET status = 'failed' WHERE id = $1 AND status = 'reserved'", [join.id]);
+                    join.status = 'failed';
                 }
             }
             const chargedJoins = allJoins.filter(join => ['charged', 'joined'].includes(join.status));
