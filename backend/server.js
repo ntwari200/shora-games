@@ -4,6 +4,7 @@ const { Pool } = require('pg');
 const admin = require('firebase-admin');
 const { resolveGameRound } = require('./game-round-clock');
 const { createAttemptToken, hashAttemptToken, isValidCompetitionScore } = require('./game-attempts');
+const { buildGameJoinWalletUpdate } = require('./game-join-wallet');
 require('dotenv').config();
 
 const app = express();
@@ -221,18 +222,20 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
         const userRef = firebaseDb.ref('users/' + uid);
         const receiptKey = gameId + '__' + roundId;
         const receiptAt = new Date().toISOString();
+        let walletDecision;
         const walletTransaction = await userRef.transaction(current => {
-            if (!current) return;
-            const receipts = current.gameJoinReceipts || {};
-            if (receipts[receiptKey]) return current;
-            const balance = Number(current.balance);
-            if (!Number.isSafeInteger(balance) || balance < entryFee) return;
-            return { ...current, balance: balance - entryFee, gameJoinReceipts: { ...receipts, [receiptKey]: { gameId, roundId, entryFee, currency: 'TEST_CREDIT', joinedAt: receiptAt, joinId: String(joinRow.id) } } };
+            walletDecision = buildGameJoinWalletUpdate(current, {
+                gameId, roundId, entryFee, joinId: String(joinRow.id), joinedAt: receiptAt
+            });
+            if (walletDecision.status === 'applied') return walletDecision.user;
+            if (walletDecision.status === 'already-applied') return current;
+            return;
         }, undefined, false);
         const walletUser = walletTransaction.snapshot.val() || {};
         const walletReceipt = walletUser.gameJoinReceipts?.[receiptKey];
         if (!walletReceipt || String(walletReceipt.joinId) !== String(joinRow.id)) {
-            if (Number(walletUser.balance) < entryFee) return res.status(402).json({ code: 'INSUFFICIENT_BALANCE', error: 'Insufficient testing credits' });
+            if (walletDecision?.status === 'insufficient-balance' || Number(walletUser.balance) < entryFee) return res.status(402).json({ code: 'INSUFFICIENT_BALANCE', error: 'Insufficient testing credits' });
+            if (walletDecision?.status === 'receipt-conflict') return res.status(409).json({ error: 'Wallet join receipt conflicts with this reservation. Contact support.' });
             return res.status(503).json({ error: 'Wallet receipt could not be confirmed. Retry safely.' });
         }
         await pool.query("UPDATE game_round_joins SET status = 'charged', charged_at = COALESCE(charged_at, NOW()) WHERE id = $1 AND status <> 'joined'", [joinRow.id]);
