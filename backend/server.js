@@ -274,7 +274,7 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
         }
         await pool.query("UPDATE game_round_joins SET status = 'charged', charged_at = COALESCE(charged_at, NOW()) WHERE id = $1 AND status <> 'joined'", [joinRow.id]);
         await playerRef.update({ username: walletUser.username || 'Player', joinedAt: walletReceipt.joinedAt || receiptAt, joinStatus: 'joined' });
-        await pool.query("UPDATE game_round_joins SET status = 'joined', joined_at = COALESCE(joined_at, NOW()) WHERE id = $1", [joinRow.id]);
+        await pool.query("UPDATE game_round_joins SET status = 'joined', username = $2, joined_at = COALESCE(joined_at, NOW()) WHERE id = $1", [joinRow.id, String(walletUser.username || 'Player')]);
         return res.status(201).json({ joined: true, alreadyJoined: false, roundId, entryFee, balance: walletUser.balance });
     } catch (error) {
         if (client) { try { await client.query('ROLLBACK'); } catch (_) {} client.release(); }
