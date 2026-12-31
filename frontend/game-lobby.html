@@ -918,39 +918,7 @@
         // ========================================
 
         function getCurrentRound(game, gameId = 'game') {
-            const now = new Date();
-            const baseSettings = game.roundSettings || {};
-            const pending = game.pendingRoundSettings;
-            const effectiveAt = pending?.effectiveAt ? new Date(pending.effectiveAt).getTime() : NaN;
-            const pendingActive = Number.isFinite(effectiveAt) && now.getTime() >= effectiveAt;
-            const settings = pendingActive ? pending : baseSettings;
-            const duration = Math.max(5, Number(settings.duration) || 15);
-            let roundStart, roundEnd, roundIndex, roundId;
-            if (pendingActive) {
-                const anchor = new Date(effectiveAt);
-                roundIndex = Math.floor((now.getTime() - effectiveAt) / (duration * 60000));
-                roundStart = new Date(anchor.getTime() + roundIndex * duration * 60000);
-                roundEnd = new Date(roundStart.getTime() + duration * 60000);
-                roundId = `round_${gameId}_${roundStart.getTime()}`;
-            } else {
-                const dayStart = new Date(now); dayStart.setHours(0,0,0,0);
-                roundIndex = Math.floor((now.getHours()*60 + now.getMinutes()) / duration);
-                roundStart = new Date(dayStart);
-                roundStart.setMinutes(roundStart.getMinutes() + roundIndex * duration);
-                roundEnd = new Date(roundStart.getTime() + duration * 60000);
-                roundId = `round_${roundIndex + 1}`;
-            }
-            const isOpen = now >= roundStart && now < roundEnd;
-            const status = isOpen ? 'open' : (now < roundStart ? 'scheduled' : 'ended');
-            return {
-                roundId, roundNumber: roundIndex + 1, startTime: roundStart.toISOString(), endTime: roundEnd.toISOString(),
-                joinStart: roundStart.toISOString(), status,
-                statusLabel: isOpen ? '🟢 Join Now!' : (status === 'ended' ? '✅ Ended' : '⏳ Upcoming'),
-                statusClass: isOpen ? 'live' : (status === 'ended' ? 'ended' : 'soon'),
-                isOpen, isActive: isOpen, isEnded: status === 'ended',
-                roundSettings: settings,
-                prizeDistribution: pendingActive && game.pendingPrizeDistribution ? game.pendingPrizeDistribution : (game.prizeDistribution || {})
-            };
+            return authoritativeRounds[gameId] || null;
         }
 
         // ========================================
@@ -1071,9 +1039,8 @@
                     clearInterval(countdownIntervals[gameId]);
                     timerElement.textContent = '00:00';
                     timerElement.className = 'countdown-timer live-text';
-                    // Advance the round locally without adding another Firebase listener.
-                    // Admin changes will still arrive through the single onValue subscription.
-                    processGames(latestGamesSnapshot);
+                    // Ask the backend for the next round; never advance competition rounds locally.
+                    refreshAuthoritativeRounds(latestGamesSnapshot);
                     return;
                 }
 
@@ -1429,7 +1396,8 @@
                 return;
             }
 
-            // Check if user already joined this round
+            // Check both local state and Firebase so a refresh cannot make a joined
+            // player pay again for the same authoritative round.
             const roundId = game.currentRound.roundId;
             if (userJoinedRounds[roundId]) {
                 showToast('You already joined this round!', 'error');
@@ -1437,6 +1405,14 @@
             }
 
             try {
+                const existingPlayer = await get(ref(db, `rounds/${gameId}/${roundId}/players/${currentUser.uid}`));
+                if (existingPlayer.exists()) {
+                    userJoinedRounds[roundId] = true;
+                    showToast('You already joined this round!', 'error');
+                    processGames(latestGamesSnapshot);
+                    return;
+                }
+
                 // Deduct entry fee
                 const newBalance = userData.balance - entryFee;
                 await update(ref(db, `users/${currentUser.uid}`), { balance: newBalance });
