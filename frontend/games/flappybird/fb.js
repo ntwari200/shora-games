@@ -314,6 +314,11 @@ window.addEventListener('message', function(event){
 		death = 1;
 		reportShoraGameOver();
 		drawCanvas();
+		return;
+	}
+	if(data.type === 'restart'){
+		// The wrapper exposes replay only in Demo. Competition replay is blocked there.
+		if(isShoraDemo && death) jump();
 	}
 });
 
