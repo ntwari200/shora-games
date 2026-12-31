@@ -659,6 +659,8 @@
         let allGames = [];
         let userJoinedRounds = {};
         let countdownIntervals = {};
+        let roundPlayerCounts = {};
+        let roundPlayerSubscriptions = {};
         let gamesListenerUnsubscribe = null;
         let latestGamesSnapshot = {};
         let activeGameWindow = null;
@@ -723,6 +725,33 @@
         }
 
         // ========================================
+        // LIVE PLAYER COUNT FOR EACH ROUND
+        // ========================================
+
+        function watchCurrentRoundPlayers(gameId, roundId) {
+            const key = gameId + '/' + roundId;
+            const existing = roundPlayerSubscriptions[gameId];
+
+            // Keep one listener per game's current round. Detach the old round
+            // listener when the round changes so old participation cannot leak in.
+            if (existing?.roundId === roundId) return;
+            if (existing?.unsubscribe) existing.unsubscribe();
+
+            roundPlayerCounts[key] = 0;
+            const playersRef = ref(db, 'rounds/' + gameId + '/' + roundId + '/players');
+            const unsubscribe = onValue(playersRef, (snapshot) => {
+                if (roundPlayerSubscriptions[gameId]?.roundId !== roundId) return;
+                const players = snapshot.val() || {};
+                roundPlayerCounts[key] = Object.keys(players).length;
+                processGames(latestGamesSnapshot);
+            }, (error) => {
+                console.error('Unable to read players for ' + key + ':', error);
+            });
+
+            roundPlayerSubscriptions[gameId] = { roundId, unsubscribe };
+        }
+
+        // ========================================
         // PROCESS GAMES
         // ========================================
 
@@ -736,9 +765,14 @@
                 // Skip inactive games
                 if (game.status === 'inactive') continue;
                 
-                // Get current round info
+                // Get current round info and subscribe to this round's own player list.
+                // Never use the persistent game.stats.currentPlayers value for live capacity.
                 const currentRound = getCurrentRound(game, id);
-                
+                const currentRoundPlayers = currentRound?.roundId
+                    ? (roundPlayerCounts[id + '/' + currentRound.roundId] || 0)
+                    : 0;
+                if (currentRound?.roundId) watchCurrentRoundPlayers(id, currentRound.roundId);
+
                 // Check if user has joined this round
                 const userHasJoined = currentUser && currentRound?.roundId && 
                     userJoinedRounds[currentRound.roundId] === true;
@@ -781,20 +815,18 @@
                     userHasJoined: userHasJoined,
                     userHasPlayed: userHasPlayed,
                     
-                    stats: game.stats || {
-                        totalRounds: 0,
-                        totalPlayers: 0,
-                        totalRevenue: 0,
-                        totalPayout: 0,
-                        platformEarnings: 0,
-                        currentPlayers: 0
+                    // Historical totals remain on the game; currentPlayers is derived
+                    // exclusively from the current round's player records.
+                    stats: {
+                        ...(game.stats || {}),
+                        currentPlayers: currentRoundPlayers
                     },
                     
                     createdAt: game.createdAt || new Date().toISOString(),
                     updatedAt: game.updatedAt || new Date().toISOString()
                 });
                 
-                totalPlayers += game.stats?.currentPlayers || 0;
+                totalPlayers += currentRoundPlayers;
             }
 
             // Sort: Active games first
@@ -1352,7 +1384,6 @@
 
                 // Update game stats
                 await update(ref(db, `games/${gameId}/stats`), {
-                    currentPlayers: currentPlayers + 1,
                     totalPlayers: (game.stats?.totalPlayers || 0) + 1,
                     totalRevenue: (game.stats?.totalRevenue || 0) + entryFee,
                     updatedAt: new Date().toISOString()
