@@ -527,7 +527,7 @@ app.post('/api/games/:gameId/rounds/:roundId/attempt', requireFirebaseUser, asyn
 
         const attemptToken = createAttemptToken();
         const tokenHash = hashAttemptToken(attemptToken);
-        const graceSeconds = Math.max(0, Math.min(60, Number(process.env.GAME_SCORE_SUBMISSION_GRACE_SECONDS) || 15));
+        const graceSeconds = getGameScoreSubmissionGraceSeconds();
         const tokenExpiresAt = new Date(round.endTimeMs + graceSeconds * 1000).toISOString();
         const inserted = await pool.query(
             `INSERT INTO game_round_attempts
