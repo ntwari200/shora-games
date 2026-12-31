@@ -12,6 +12,7 @@ var playend = false, playdata = [];
 var wxData;
 var shoraAttemptStarted = false;
 var shoraGameOverReported = false;
+var shoraIsDemo = false;
 
 // Report game lifecycle events to the same-origin Shora wrapper.
 var sendShoraGameEvent = function(type){
@@ -30,6 +31,14 @@ var reportShoraGameOver = function(){
 	shoraGameOverReported = true;
 	sendShoraGameEvent('gameOver');
 };
+
+// Receive the wrapper's mode before the player starts the game.
+window.addEventListener('message', function(event){
+	if(event.origin !== window.location.origin || event.source !== window.parent) return;
+	if(event.data && event.data.type === 'init'){
+		shoraIsDemo = event.data.isDemo === true;
+	}
+});
 
 var clearCanvas = function(){
 	ctx.fillStyle = '#4EC0CA';
@@ -272,6 +281,8 @@ var anim = function(){
 }
 
 var jump = function(){
+	// Competition attempts are single-use. Keep the in-game replay tap/key from starting another run.
+	if(death && shoraAttemptStarted && !shoraIsDemo) return;
 	if(death){
 		dist = 0;
 		birdY = (height - 112) / 2;
