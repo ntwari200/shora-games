@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS game_round_attempts (
     game_id TEXT NOT NULL,
     round_id TEXT NOT NULL,
     user_id TEXT NOT NULL,
-    attempt_token_hash CHAR(64) NOT NULL,
+    attempt_token_hash TEXT NOT NULL CHECK (length(attempt_token_hash) = 64),
     round_end_at TIMESTAMPTZ NOT NULL,
     token_expires_at TIMESTAMPTZ NOT NULL,
     status TEXT NOT NULL DEFAULT 'claimed'
