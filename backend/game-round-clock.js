@@ -59,7 +59,10 @@ function resolveGameRound({ gameId, game, now = Date.now(), legacyIdCutoverAt = 
     const roundEndMs = roundStartMs + durationMs;
     const status = nowMs >= roundStartMs && nowMs < roundEndMs ? 'open' : 'ended';
     const cutoverMs = legacyIdCutoverAt === null ? NaN : Date.parse(legacyIdCutoverAt);
-    // Keep the currently active legacy daily round ID during a controlled rollout.\n    // The first round whose start is at/after cutover receives the canonical unique ID.\n    const preserveLegacyId = !pendingActive && Number.isFinite(cutoverMs) && roundStartMs < cutoverMs;\n    const roundId = preserveLegacyId ? `round_${roundNumber}` : `round_${gameId}_${roundStartMs}`;
+    // Keep the currently active legacy daily round ID during a controlled rollout.
+    // The first round whose start is at/after cutover receives the canonical unique ID.
+    const preserveLegacyId = !pendingActive && Number.isFinite(cutoverMs) && roundStartMs < cutoverMs;
+    const roundId = preserveLegacyId ? `round_${roundNumber}` : `round_${gameId}_${roundStartMs}`;
 
     return Object.freeze({
         gameId,
