@@ -187,7 +187,7 @@ app.post('/api/games/:gameId/rounds/:roundId/attempt', requireFirebaseUser, asyn
         const playerSnapshot = await playerRef.once('value');
         if (!playerSnapshot.exists()) return res.status(403).json({ error: 'Join this round before starting a competition attempt' });
         const player = playerSnapshot.val() || {};
-        if (player.hasPlayed === true) return res.status(409).json({ code: 'ATTEMPT_ALREADY_USED', error: 'Your competition attempt has already been used' });
+        if (player.hasPlayed === true || player.attemptClaimed === true) return res.status(409).json({ code: 'ATTEMPT_ALREADY_USED', error: 'Your competition attempt has already been used or claimed' });
 
         const attemptToken = createAttemptToken();
         const tokenHash = hashAttemptToken(attemptToken);
@@ -203,6 +203,16 @@ app.post('/api/games/:gameId/rounds/:roundId/attempt', requireFirebaseUser, asyn
         );
         if (!inserted.rows.length) {
             return res.status(409).json({ code: 'ATTEMPT_ALREADY_USED', error: 'Your competition attempt has already been claimed for this round' });
+        }
+        // This field is only a UI indicator; the Neon unique constraint is the security boundary.
+        try {
+            await playerRef.update({
+                attemptClaimed: true,
+                claimedAttemptId: String(inserted.rows[0].id),
+                attemptClaimedAt: new Date(now).toISOString()
+            });
+        } catch (markerError) {
+            console.error('Could not update the player attempt indicator:', markerError);
         }
         return res.status(201).json({
             attemptId: String(inserted.rows[0].id), attemptToken,
@@ -280,15 +290,15 @@ app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async 
         const submittedAt = new Date().toISOString();
         const transaction = await playerRef.transaction(current => {
             if (!current) return;
-            if (String(current.attemptId || '') === String(attempt.id)) return current;
+            if (String(current.scoreAttemptId || '') === String(attempt.id)) return current;
             if (current.hasPlayed === true) return;
             return {
                 ...current, score, bestScore: score, lastScore: score, hasPlayed: true, attempts: 1,
-                attemptId: String(attempt.id), lastPlayedAt: submittedAt
+                scoreAttemptId: String(attempt.id), attemptClaimed: false, lastPlayedAt: submittedAt
             };
         });
         const storedPlayer = transaction.snapshot.val() || {};
-        if (!transaction.committed && String(storedPlayer.attemptId || '') !== String(attempt.id)) {
+        if (!transaction.committed && String(storedPlayer.scoreAttemptId || '') !== String(attempt.id)) {
             await pool.query("UPDATE game_round_attempts SET status = 'rejected' WHERE id = $1", [attempt.id]);
             return res.status(409).json({ error: 'The joined player record is not eligible for this attempt' });
         }
