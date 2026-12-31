@@ -119,6 +119,11 @@ function calculateRoundSettlement(input) {
         }
     }
 
+    const rankByUid = new Map();
+    for (const group of rankGroups) {
+        for (const player of group.players) rankByUid.set(player.uid, group.rank);
+    }
+
     const eligibleBonusPlayers = validPlayers.filter(player => !prizeRankedUids.has(player.uid));
     const requestedBonusPool = bonusEnabled ? Math.round(prizePool * 0.05) : 0;
     const bonusPerPlayer = eligibleBonusPlayers.length
@@ -146,7 +151,7 @@ function calculateRoundSettlement(input) {
     for (const player of eligibleBonusPlayers) {
         payoutRows.push({
             uid: player.uid, username: player.username, score: player.score,
-            rank: null, prize: 0, refund: 0,
+            rank: rankByUid.get(player.uid) ?? null, prize: 0, refund: 0,
             participationBonus: bonusPerPlayer, reason: 'participation-bonus'
         });
     }
@@ -154,8 +159,9 @@ function calculateRoundSettlement(input) {
     const payoutByUid = new Map(payoutRows.map(row => [row.uid, row]));
     const payouts = joined.map(player => payoutByUid.get(player.uid) || ({
         uid: player.uid, username: player.username, score: player.score,
-        rank: null, prize: 0, refund: 0, participationBonus: 0,
-        reason: 'no-valid-score'
+        rank: player.hasPlayed ? (rankByUid.get(player.uid) ?? null) : null,
+        prize: 0, refund: 0, participationBonus: 0,
+        reason: player.hasPlayed ? 'ranked-no-prize' : 'no-valid-score'
     }));
 
     const totalCredited = payouts.reduce(
