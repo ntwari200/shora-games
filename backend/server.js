@@ -159,6 +159,13 @@ async function requireFirebaseUser(req, res, next) {
     }
 }
 
+function getGameScoreSubmissionGraceSeconds() {
+    const raw = process.env.GAME_SCORE_SUBMISSION_GRACE_SECONDS;
+    if (raw === undefined || String(raw).trim() === '') return 15;
+    const value = Number(raw);
+    return Number.isFinite(value) ? Math.max(0, Math.min(60, value)) : 15;
+}
+
 function getGameRoundCutoverAt() {
     const value = process.env.GAME_ROUND_ID_CUTOVER_AT;
     return value && Number.isFinite(Date.parse(value)) ? value : null;
@@ -297,7 +304,7 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
     if (expectedBuffer.length !== suppliedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, suppliedBuffer)) {
         return res.status(401).json({ error: 'Unauthorized worker request' });
     }
-    const graceSeconds = Math.max(0, Math.min(60, Number(process.env.GAME_SCORE_SUBMISSION_GRACE_SECONDS) || 15));
+    const graceSeconds = getGameScoreSubmissionGraceSeconds();
     const cutoff = new Date(Date.now() - graceSeconds * 1000).toISOString();
     const client = await pool.connect();
     const finalized = [];
