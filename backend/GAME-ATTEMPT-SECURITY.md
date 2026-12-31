@@ -3,6 +3,20 @@
 This document describes the first server-enforced competition attempt flow. It is Games-only and does not change Tournament Management.
 
 ## Implemented in the draft PR
+## Authenticated round join
+
+`POST /api/games/:gameId/rounds/:roundId/join`
+
+- Requires a verified Firebase ID token; the UID comes from the token, never the request body.
+- Resolves the current round and entry fee on the backend.
+- Uses a Postgres advisory lock for the game+round capacity check and a unique join row for each player/game/round.
+- Debits the shared Firebase testing-credit balance using a Firebase transaction that writes a per-round join receipt in the same atomic user update.
+- A retry after a timeout or process crash sees the receipt and does not debit twice.
+- Writes the round player record and updates the Neon join reservation state.
+- The lobby no longer directly deducts balances or creates competition player records; it calls this endpoint.
+
+The Neon reservation and Firebase wallet cannot share a single distributed ACID transaction. The reservation + Firebase receipt make the common crash/retry paths recoverable, but an operations/reconciliation job is still required to detect and repair stale `reserved` or `charged` rows. The existing permissive Firebase client rules also mean this is testing-only, not real-money-safe.
+
 
 ### Claim one attempt
 
