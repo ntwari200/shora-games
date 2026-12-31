@@ -7,6 +7,7 @@ const { resolveGameRound } = require('./game-round-clock');
 const { createAttemptToken, hashAttemptToken, isValidCompetitionScore } = require('./game-attempts');
 const { buildGameJoinWalletUpdate } = require('./game-join-wallet');
 const { calculateRoundSettlement } = require('./round-settlement');
+const { buildSettlementWalletUpdate } = require('./game-settlement-wallet');
 require('dotenv').config();
 
 const app = express();
@@ -407,7 +408,67 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
             await client.query('COMMIT');
             finalized.push({ gameId: dueRound.game_id, roundId: dueRound.round_id, outcome: settlement.outcome, joined: settlement.totalJoined, played: settlement.totalPlayed });
         }
-        return res.json({ processed: finalized.length, results: finalized, walletCreditsApplied: false });
+        // Apply pending prize/refund/bonus entries. Firebase balance and its
+        // idempotency receipt are changed in one transaction, so retries cannot double-credit.
+        const pendingEntries = await pool.query(
+            `SELECT id, game_id, round_id, user_id, entry_type, amount, idempotency_key
+             FROM game_round_settlement_entries
+             WHERE status <> 'applied'
+             ORDER BY created_at ASC
+             LIMIT 200`
+        );
+        let walletEntriesApplied = 0;
+        let walletEntriesFailed = 0;
+        for (const entry of pendingEntries.rows) {
+            try {
+                await pool.query("UPDATE game_round_settlement_entries SET status = 'processing' WHERE id = $1 AND status <> 'applied'", [entry.id]);
+                let walletDecision;
+                const walletTransaction = await firebaseDb.ref('users/' + entry.user_id).transaction(current => {
+                    walletDecision = buildSettlementWalletUpdate(current, {
+                        idempotencyKey: entry.idempotency_key,
+                        entryId: entry.id,
+                        amount: Number(entry.amount),
+                        entryType: entry.entry_type,
+                        gameId: entry.game_id,
+                        roundId: entry.round_id
+                    });
+                    if (walletDecision.status === 'applied') return walletDecision.user;
+                    if (walletDecision.status === 'already-applied') return current;
+                    return;
+                }, undefined, false);
+                const walletUser = walletTransaction.snapshot.val() || {};
+                const receipt = walletUser.gameSettlementReceipts?.[entry.idempotency_key];
+                if (receipt && String(receipt.entryId) === String(entry.id)) {
+                    await pool.query(
+                        "UPDATE game_round_settlement_entries SET status = 'applied', applied_at = COALESCE(applied_at, NOW()) WHERE id = $1",
+                        [entry.id]
+                    );
+                    walletEntriesApplied++;
+                } else {
+                    await pool.query(
+                        "UPDATE game_round_settlement_entries SET status = 'failed', metadata = metadata || $2::jsonb WHERE id = $1",
+                        [entry.id, JSON.stringify({ lastError: walletDecision?.status || 'wallet-receipt-missing' })]
+                    );
+                    walletEntriesFailed++;
+                }
+            } catch (walletError) {
+                console.error('Game settlement wallet entry failed:', entry.id, walletError);
+                try {
+                    await pool.query(
+                        "UPDATE game_round_settlement_entries SET status = 'failed', metadata = metadata || $2::jsonb WHERE id = $1",
+                        [entry.id, JSON.stringify({ lastError: 'wallet-transaction-error' })]
+                    );
+                } catch (_) {}
+                walletEntriesFailed++;
+            }
+        }
+        return res.json({
+            processed: finalized.length,
+            results: finalized,
+            walletEntriesApplied,
+            walletEntriesFailed,
+            walletCreditsApplied: walletEntriesFailed === 0
+        });
     } catch (error) {
         try { await client.query('ROLLBACK'); } catch (_) {}
         console.error('Game round finalization failed:', error);
