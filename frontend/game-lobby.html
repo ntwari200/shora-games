@@ -1477,6 +1477,10 @@
             if (!game) { showToast('Game not found', 'error'); return; }
             if (game.status !== 'active') { showToast('Game is not active', 'error'); return; }
             if (game.locked) { showToast('🔒 This game is locked. You cannot play.', 'error'); return; }
+            if (!String(game.name || '').toLowerCase().includes('flappy')) {
+                showToast('Competition attempt protection is being enabled for Flappy Bird first. Use Demo for this game for now.', 'warning');
+                return;
+            }
             const round = game.currentRound;
             const roundId = round?.roundId;
             if (!roundId) { showToast('No active round found', 'error'); return; }
