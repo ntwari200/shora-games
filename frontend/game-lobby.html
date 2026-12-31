@@ -660,7 +660,9 @@
         let userJoinedRounds = {};
         let countdownIntervals = {};
         let roundPlayerCounts = {};
+        let roundPlayerRecords = {};
         let roundPlayerSubscriptions = {};
+        let attemptTokens = {};
         let gamesListenerUnsubscribe = null;
         let latestGamesSnapshot = {};
         let activeGameWindow = null;
@@ -801,6 +803,7 @@
             const unsubscribe = onValue(playersRef, (snapshot) => {
                 if (roundPlayerSubscriptions[gameId]?.roundId !== roundId) return;
                 const players = snapshot.val() || {};
+                roundPlayerRecords[key] = players;
                 roundPlayerCounts[key] = Object.keys(players).length;
                 if (currentUser) userJoinedRounds[roundId] = Boolean(players[currentUser.uid]);
                 processGames(latestGamesSnapshot);
@@ -834,14 +837,17 @@
                 if (currentRound?.roundId) watchCurrentRoundPlayers(id, currentRound.roundId);
 
                 // Check if user has joined this round
-                const userHasJoined = currentUser && currentRound?.roundId && 
-                    userJoinedRounds[currentRound.roundId] === true;
-                
-                // Check if user has played this round
-                let userHasPlayed = false;
-                if (currentUser && currentRound?.roundId) {
-                    // We'll check this later when rendering
-                }
+                const currentRoundPlayerRecord = currentUser && currentRound?.roundId
+                    ? roundPlayerRecords[id + '/' + currentRound.roundId]?.[currentUser.uid]
+                    : null;
+                const userHasJoined = Boolean(currentRoundPlayerRecord) ||
+                    Boolean(currentUser && currentRound?.roundId && userJoinedRounds[currentRound.roundId] === true);
+                const attemptStorageKey = currentRound?.roundId
+                    ? 'shoraAttemptToken:' + id + ':' + currentRound.roundId
+                    : '';
+                const userHasPlayed = Boolean(currentRoundPlayerRecord?.hasPlayed === true ||
+                    currentRoundPlayerRecord?.attemptClaimed === true ||
+                    (attemptStorageKey && sessionStorage.getItem(attemptStorageKey)));
                 
                 games.push({
                     id: id,
@@ -1192,8 +1198,14 @@
                             <i class="fas fa-pause-circle"></i> ${game.status === 'maintenance' ? 'Maintenance' : 'Inactive'}
                         </button>
                     `;
+                } else if (userHasJoined && userHasPlayed) {
+                    buttonsHtml += `
+                        <button class="btn btn-card-blocked" disabled>
+                            <i class="fas fa-check-circle"></i> Attempt Used
+                        </button>
+                    `;
                 } else if (userHasJoined) {
-                    // User already joined → Play Now
+                    // Joined but the one competition attempt has not been claimed yet.
                     buttonsHtml += `
                         <button class="btn btn-card-play" onclick="playGame('${game.id}')">
                             <i class="fas fa-play"></i> Play Now
@@ -1463,102 +1475,89 @@
         // ========================================
 
         window.playGame = async function(gameId) {
-            if (!currentUser) {
-                showToast('Please login first', 'error');
-                return;
-            }
-
+            if (!currentUser) { showToast('Please login first', 'error'); return; }
             const game = allGames.find(g => g.id === gameId);
-            if (!game) {
-                showToast('Game not found', 'error');
-                return;
-            }
-
-            if (game.status !== 'active') {
-                showToast('Game is not active', 'error');
-                return;
-            }
-
-            // Check if game is locked
-            if (game.locked) {
-                showToast('🔒 This game is locked. You cannot play.', 'error');
-                return;
-            }
-
-            const roundId = game.currentRound?.roundId;
-            if (!roundId) {
-                showToast('No active round found', 'error');
-                return;
-            }
-            if (Date.now() + serverClockOffsetMs >= Date.parse(game.currentRound.endTime)) {
+            if (!game) { showToast('Game not found', 'error'); return; }
+            if (game.status !== 'active') { showToast('Game is not active', 'error'); return; }
+            if (game.locked) { showToast('🔒 This game is locked. You cannot play.', 'error'); return; }
+            const round = game.currentRound;
+            const roundId = round?.roundId;
+            if (!roundId) { showToast('No active round found', 'error'); return; }
+            if (Date.now() + serverClockOffsetMs >= Date.parse(round.endTime)) {
                 refreshAuthoritativeRounds(latestGamesSnapshot);
                 showToast('This round has ended. Wait for the next round.', 'warning');
                 return;
             }
 
-            // Check if user has joined this round
+            // Open synchronously from the click gesture so the browser does not block the popup.
+            const popup = window.open('about:blank', '_blank');
+            if (!popup) { showToast('⚠️ Please allow pop-ups for this site', 'error'); return; }
+            activeGameWindow = popup;
+            const storageKey = 'shoraAttemptToken:' + gameId + ':' + roundId;
             try {
-                const playerRef = ref(db, `rounds/${gameId}/${roundId}/players/${currentUser.uid}`);
+                const playerRef = ref(db, 'rounds/' + gameId + '/' + roundId + '/players/' + currentUser.uid);
                 const snapshot = await get(playerRef);
-                
-                if (!snapshot.exists()) {
-                    showToast('Please join the round first!', 'error');
+                if (!snapshot.exists()) { popup.close(); showToast('Please join the round first!', 'error'); return; }
+                const player = snapshot.val() || {};
+                if (player.hasPlayed === true || player.attemptClaimed === true || sessionStorage.getItem(storageKey)) {
+                    popup.close();
+                    showToast('Your one competition attempt has already been claimed or used.', 'error');
+                    processGames(latestGamesSnapshot);
                     return;
                 }
 
-                // Multiple attempts are allowed; each submitted score updates the best score.
-            } catch (error) {
-                console.error('Error checking player status:', error);
-                showToast('Error checking player status', 'error');
-                return;
-            }
-
-            // ===== DETERMINE WHICH WRAPPER TO USE =====
-            const wrapperUrl = getGameWrapperUrl(game);
-            console.log(`🎮 Launching ${game.name} with wrapper: ${wrapperUrl}`);
-
-            // Set fresh start flag based on game
-            const gameKey = game.name.toLowerCase().replace(/\s/g, '');
-            sessionStorage.setItem(`${gameKey}FreshStart`, 'true');
-            sessionStorage.removeItem(`${gameKey}GameStarted`);
-            sessionStorage.removeItem(`${gameKey}AutoSubmitted`);
-            sessionStorage.removeItem(`${gameKey}Disconnected`);
-            sessionStorage.removeItem(`${gameKey}DisconnectTime`);
-            sessionStorage.removeItem(`${gameKey}Score`);
-            sessionStorage.removeItem(`${gameKey}Played`);
-            sessionStorage.removeItem(`${gameKey}FinalScore`);
-            sessionStorage.removeItem(`${gameKey}Complete`);
-            sessionStorage.removeItem(`${gameKey}Cheated`);
-            sessionStorage.removeItem(`${gameKey}TimerExpired`);
-
-            // Set hasStartedGame flag
-            try {
-                await update(ref(db, `users/${currentUser.uid}`), {
-                    hasStartedGame: true,
-                    currentGameId: gameId
+                const idToken = await currentUser.getIdToken();
+                const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) +
+                    '/rounds/' + encodeURIComponent(roundId) + '/attempt', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + idToken, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({})
                 });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    popup.close();
+                    if (result.code === 'ATTEMPT_ALREADY_USED') {
+                        showToast('Your one competition attempt has already been used.', 'error');
+                        refreshAuthoritativeRounds(latestGamesSnapshot);
+                    } else {
+                        showToast(result.error || 'Could not start your competition attempt.', 'error');
+                    }
+                    return;
+                }
+                if (!result.attemptToken) throw new Error('The server did not return an attempt token');
+                attemptTokens[gameId + '/' + roundId] = result.attemptToken;
+                sessionStorage.setItem(storageKey, result.attemptToken);
+
+                const gameKey = game.name.toLowerCase().replace(/\\s/g, '');
+                sessionStorage.setItem(gameKey + 'FreshStart', 'true');
+                sessionStorage.removeItem(gameKey + 'GameStarted');
+                sessionStorage.removeItem(gameKey + 'AutoSubmitted');
+                sessionStorage.removeItem(gameKey + 'Disconnected');
+                sessionStorage.removeItem(gameKey + 'DisconnectTime');
+                sessionStorage.removeItem(gameKey + 'Score');
+                sessionStorage.removeItem(gameKey + 'Played');
+                sessionStorage.removeItem(gameKey + 'FinalScore');
+                sessionStorage.removeItem(gameKey + 'Complete');
+                sessionStorage.removeItem(gameKey + 'Cheated');
+                sessionStorage.removeItem(gameKey + 'TimerExpired');
+                try {
+                    await update(ref(db, 'users/' + currentUser.uid), { hasStartedGame: true, currentGameId: gameId });
+                } catch (error) { console.error('Error setting hasStartedGame:', error); }
+
+                const wrapperUrl = getGameWrapperUrl(game);
+                const gameUrl = wrapperUrl + '?game=' + encodeURIComponent(gameId) + '&user=' +
+                    encodeURIComponent(currentUser.uid) + '&round=' + encodeURIComponent(round.roundNumber) +
+                    '&roundId=' + encodeURIComponent(roundId) + '&roundEnd=' + encodeURIComponent(round.endTime);
+                popup.location.replace(gameUrl);
+                showToast('🎮 Your one competition attempt is starting. Good luck!', 'success');
+                processGames(latestGamesSnapshot);
             } catch (error) {
-                console.error('Error setting hasStartedGame:', error);
+                console.error('Could not start competition attempt:', error);
+                try { popup.close(); } catch (_) {}
+                showToast('Could not start your competition attempt. Please try again.', 'error');
             }
-
-            // Open the game with the correct wrapper
-            const userId = currentUser.uid;
-            const roundEnd = encodeURIComponent(game.currentRound.endTime);
-            const roundIdParam = encodeURIComponent(roundId);
-            const gameUrl = `${wrapperUrl}?game=${encodeURIComponent(gameId)}&user=${encodeURIComponent(userId)}&round=${game.currentRound.roundNumber}&roundId=${roundIdParam}&roundEnd=${roundEnd}`;
-            
-            activeGameWindow = window.open(gameUrl, '_blank');
-            
-            if (!activeGameWindow) {
-                showToast('⚠️ Please allow pop-ups for this site', 'error');
-                return;
-            }
-
-            showToast(`🎮 Opening ${game.name}... Good luck!`, 'success');
         };
-        
 
-        
         // Accept competition score messages only from the popup opened by this lobby.
         window.addEventListener('message', async function(event) {
             if (event.origin !== window.location.origin || event.source !== activeGameWindow) return;
