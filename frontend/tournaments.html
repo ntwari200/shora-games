@@ -1738,7 +1738,7 @@
                 </span>
                 <span class="balance-display">
                     <i class="fas fa-coins"></i>
-                    <span id="balanceDisplay">0</span> RWF
+                    <span id="balanceDisplay">0</span> TEST CREDITS
                 </span>
                 <button class="logout-btn" id="logoutBtn">
                     <i class="fas fa-sign-out-alt"></i> <span class="logout-text">Logout</span>
@@ -2334,7 +2334,7 @@ function renderTournaments(tournaments) {
                     topPrizesHtml += `
                         <div class="prize-rank ${cls}">
                             <span class="rank-icon">${emoji}</span>
-                            <span class="rank-amount">${prizeDist[i].toLocaleString()} RWF</span>
+                            <span class="rank-amount">${prizeDist[i].toLocaleString()} TEST CREDITS</span>
                         </div>
                     `;
                 }
@@ -2351,7 +2351,7 @@ function renderTournaments(tournaments) {
             prizeHtml = `
                 <div class="prize-display">
                     <div class="prize-pool">
-                        <span class="pool-amount">${tournament.prizePool.toLocaleString()} RWF</span>
+                        <span class="pool-amount">${tournament.prizePool.toLocaleString()} TEST CREDITS</span>
                         <span class="pool-label">🏆 Prize Pool</span>
                     </div>
                     ${topPrizesHtml ? `<div class="top-prizes">${topPrizesHtml}</div>` : ''}
@@ -2409,7 +2409,7 @@ function renderTournaments(tournaments) {
             } else {
                 buttonHtml = `
                     <button class="btn btn-card-join" onclick="handleJoinClick('${tournament.id}')">
-                        <i class="fas fa-ticket-alt"></i> Join (${tournament.entryFee} RWF)
+                        <i class="fas fa-ticket-alt"></i> Join (${tournament.entryFee} TEST CREDITS)
                     </button>
                 `;
             }
@@ -2496,11 +2496,11 @@ if (tournament.image) {
                     <div class="card-meta">
                         <div class="meta-item">
                             <i class="fas fa-coins"></i>
-                            Entry: <strong>${tournament.entryFee.toLocaleString()} RWF</strong>
+                            Entry: <strong>${tournament.entryFee.toLocaleString()} TEST CREDITS</strong>
                         </div>
                         <div class="meta-item">
                             <i class="fas fa-trophy"></i>
-                            Prize: <strong class="gold">${tournament.prizePool.toLocaleString()} RWF</strong>
+                            Prize: <strong class="gold">${tournament.prizePool.toLocaleString()} TEST CREDITS</strong>
                         </div>
                         <div class="meta-item">
                             <i class="fas fa-clock"></i>
@@ -2569,7 +2569,7 @@ if (tournament.image) {
                     1: '🥇 1st', 2: '🥈 2nd', 3: '🥉 3rd',
                     4: '4th', 5: '5th', 6: '6th', 7: '7th', 8: '8th', 9: '9th', 10: '10th'
                 };
-                prizeDetails += `\n${rankNames[rank] || rank + 'th'}: ${amount.toLocaleString()} RWF`;
+                prizeDetails += `\n${rankNames[rank] || rank + 'th'}: ${amount.toLocaleString()} TEST CREDITS`;
             }
             
             const message = `
@@ -2577,8 +2577,8 @@ if (tournament.image) {
         ━━━━━━━━━━━━━━━━━━━━━━
         🎮 Game: ${tournament.game}
         📅 Status: ${tournament.status.toUpperCase()}
-        💰 Entry Fee: ${tournament.entryFee.toLocaleString()} RWF
-        🏅 Prize Pool: ${tournament.prizePool.toLocaleString()} RWF
+        💰 Entry Fee: ${tournament.entryFee.toLocaleString()} TEST CREDITS
+        🏅 Prize Pool: ${tournament.prizePool.toLocaleString()} TEST CREDITS
         👥 Players: ${tournament.currentPlayers}/${tournament.maxPlayers}
         ⏱️ Duration: ${tournament.duration} minutes
         ${tournament.locked ? '🔒 Locked' : '🔓 Open'}
@@ -3128,7 +3128,6 @@ window.joinTournament = async function(tournamentId) {
         console.log('%c🔒 Already Played: Blocked Until New Event', 'color: #FFC857; font-size: 14px;');
         console.log('%c💰 Payout Info: Auto-payments to winners', 'color: #FFD700; font-size: 14px;');
         
-        window.joinTournament = joinTournament;
         window.playGame = playGame;
         window.openDemoModal = openDemoModal;
         window.closeDemoModal = closeDemoModal;
