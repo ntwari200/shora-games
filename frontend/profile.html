@@ -119,7 +119,7 @@
             try {
                 await user.reload();
                 if (!user.emailVerified) { window.location.href = 'verify-email.html'; return; }
-                const token = await user.getIdToken();
+                const token = await user.getIdToken(true);
                 const apiBase = 'https://shora-backend.onrender.com/api';
                 const bootstrapResponse = await fetch(apiBase + '/users/bootstrap', {
                     method: 'POST',
