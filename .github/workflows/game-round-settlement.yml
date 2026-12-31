@@ -7,6 +7,7 @@ on:
       - "backend/round-settlement.test.js"
       - "backend/game-round-clock.js"
       - "backend/game-round-clock.test.js"
+      - "backend/server.js"
       - "backend/package.json"
       - ".github/workflows/game-round-settlement.yml"
   push:
