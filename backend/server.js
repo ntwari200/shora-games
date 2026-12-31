@@ -56,8 +56,7 @@ pool.connect((err) => {
     }
 });
 
-// Shared testing wallet routes must be registered before the legacy tournament join route.
-// The router verifies Firebase ID tokens and uses PostgreSQL as the wallet authority.
+// Authenticated wallet and tournament-entry routes use PostgreSQL as the wallet authority.
 app.use('/api', createWalletRouter({ pool, admin, firebaseDb }));
 
 // ============================================
