@@ -63,7 +63,7 @@
 <div class="main-header">
     <div class="logo"><i class="fas fa-gamepad"></i> SHORA</div>
     <div class="wallet-area">
-        <span class="balance-header" id="headerBalance">0 RWF</span>
+        <span class="balance-header" id="headerBalance">0 TEST CREDITS</span>
         <div class="avatar-icon" onclick="window.location.href='profile.html'"><i class="fas fa-user"></i></div>
     </div>
 </div>
@@ -92,7 +92,7 @@
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js";
     import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
-    import { getDatabase, ref, get, child, update } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-database.js";
+    import { getDatabase, ref, get, child } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-database.js";
 
     const firebaseConfig = {
         apiKey: "AIzaSyDTcM9aUFhOpJTdQTSZAF_1XMEt6GL48Hs",
@@ -156,30 +156,19 @@
         
         document.getElementById('prizeContainer').innerHTML = `
             <h3 style="margin-bottom: 16px;"><i class="fas fa-trophy"></i> Prize Distribution</h3>
-            <div class="prize-row"><span>🥇 1st Place</span><span style="color: #FFD700;">${currentEvent.prize1} RWF</span></div>
-            <div class="prize-row"><span>🥈 2nd Place</span><span style="color: #C0C0C0;">${currentEvent.prize2} RWF</span></div>
-            <div class="prize-row"><span>🥉 3rd Place</span><span style="color: #CD7F32;">${currentEvent.prize3} RWF</span></div>
+            <div class="prize-row"><span>🥇 1st Place</span><span style="color: #FFD700;">${currentEvent.prize1} TEST CREDITS</span></div>
+            <div class="prize-row"><span>🥈 2nd Place</span><span style="color: #C0C0C0;">${currentEvent.prize2} TEST CREDITS</span></div>
+            <div class="prize-row"><span>🥉 3rd Place</span><span style="color: #CD7F32;">${currentEvent.prize3} TEST CREDITS</span></div>
             <div class="prize-row"><span>👥 4th-10th Place</span><span>${currentEvent.prize4}</span></div>
         `;
-        document.getElementById('payBtn').innerHTML = `Pay ${currentEvent.entryFee} RWF & Join`;
+        document.getElementById('payBtn').innerHTML = `Pay ${currentEvent.entryFee} TEST CREDITS & Join`;
         document.querySelector('.page-loader').classList.add('hidden');
     }
 
-    document.getElementById('payBtn').addEventListener('click', async () => {
-        const btn = document.getElementById('payBtn');
-        setButtonLoading(btn, true);
-        
-        if (currentBalance >= currentEvent.entryFee) {
-            const newBalance = currentBalance - currentEvent.entryFee;
-            await update(ref(db, `users/${currentUser.uid}`), { balance: newBalance });
-            showToast(`✓ Joined ${currentEvent.name}! Good luck!`);
-            setButtonLoading(btn, false);
-            setTimeout(() => window.location.href = 'game.html', 1500);
-        } else {
-            showToast(`Insufficient balance! Need ${currentEvent.entryFee} RWF.`, true);
-            setButtonLoading(btn, false);
-            setTimeout(() => window.location.href = 'profile.html', 2000);
-        }
+    document.getElementById('payBtn').textContent = 'Join via Tournaments';
+    document.getElementById('payBtn').addEventListener('click', () => {
+        showToast('This legacy event entry is disabled. Please use the Tournaments page.', true);
+        setTimeout(() => window.location.href = 'tournaments.html', 1200);
     });
 
     onAuthStateChanged(auth, async (user) => {
@@ -188,10 +177,29 @@
             return;
         }
         currentUser = user;
-        const snapshot = await get(child(ref(db), `users/${user.uid}`));
-        if (snapshot.exists()) {
-            currentBalance = snapshot.val().balance || 0;
-            document.getElementById('headerBalance').innerHTML = currentBalance + ' RWF';
+        try {
+            await user.reload();
+            if (!user.emailVerified) {
+                window.location.href = 'verify-email.html';
+                return;
+            }
+            const token = await user.getIdToken(true);
+            const apiBase = 'https://shora-backend.onrender.com/api';
+            const bootstrapResponse = await fetch(apiBase + '/users/bootstrap', {
+                method: 'POST',
+                headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+            });
+            const bootstrap = await bootstrapResponse.json().catch(() => ({}));
+            if (!bootstrapResponse.ok || !bootstrap.success) throw new Error(bootstrap.error || 'Wallet setup failed.');
+            const walletResponse = await fetch(apiBase + '/wallet/me', {
+                headers: { Authorization: 'Bearer ' + token }
+            });
+            const walletResult = await walletResponse.json().catch(() => ({}));
+            if (!walletResponse.ok || !walletResult.success || !walletResult.wallet) throw new Error(walletResult.error || 'Wallet load failed.');
+            currentBalance = Number(walletResult.wallet.balance) || 0;
+            document.getElementById('headerBalance').textContent = currentBalance.toLocaleString() + ' TEST CREDITS';
+        } catch (error) {
+            showToast(error.message || 'Could not load testing wallet.', true);
         }
         await loadEventDetails();
     });
