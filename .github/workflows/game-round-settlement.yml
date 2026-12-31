@@ -16,6 +16,9 @@ on:
       - "backend/migrations/20261231_game_round_attempts.sql"
       - "frontend/flappybird-wrapper.html"
       - "frontend/games/flappybird/fb.js"
+      - "backend/game-join-wallet.js"
+      - "backend/game-join-wallet.test.js"
+      - "backend/migrations/20261231_game_round_joins.sql"
   push:
     branches: [main, feature/game-round-results-settlement]
     paths:
@@ -33,6 +36,9 @@ on:
       - "backend/migrations/20261231_game_round_attempts.sql"
       - "frontend/flappybird-wrapper.html"
       - "frontend/games/flappybird/fb.js"
+      - "backend/game-join-wallet.js"
+      - "backend/game-join-wallet.test.js"
+      - "backend/migrations/20261231_game_round_joins.sql"
 jobs:
   test:
     runs-on: ubuntu-latest
