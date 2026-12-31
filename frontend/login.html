@@ -866,6 +866,34 @@
         return '+250' + value;
     }
 
+    const SHORA_API_BASE = 'https://shora-backend.onrender.com/api';
+
+    async function initializeTestingWallet(user) {
+        if (!user) throw new Error('Please sign in before initializing your wallet.');
+
+        const idToken = await user.getIdToken();
+        const response = await fetch(`${SHORA_API_BASE}/users/bootstrap`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${idToken}`,
+                'Content-Type': 'application/json'
+            }
+        });
+
+        let result;
+        try {
+            result = await response.json();
+        } catch {
+            throw new Error('The wallet service returned an invalid response.');
+        }
+
+        if (!response.ok || result.success !== true || !result.wallet) {
+            throw new Error(result.error || 'Your testing wallet could not be initialized.');
+        }
+
+        return result.wallet;
+    }
+
     function friendlyAuthError(error) {
         const messages = {
             'auth/email-already-in-use':
@@ -1220,6 +1248,8 @@
                 return;
             }
 
+            await initializeTestingWallet(signedInUser);
+
             localStorage.setItem('shora_user', JSON.stringify({
                 uid: signedInUser.uid,
                 username: userRecord?.username || '',
@@ -1310,6 +1340,8 @@
                     set(ref(db, `shora-games/users/${currentUser.uid}/verified`), true)
                 ]);
             }
+
+            await initializeTestingWallet(currentUser);
 
             localStorage.setItem('shora_user', JSON.stringify({
                 uid: currentUser.uid,
