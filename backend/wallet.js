@@ -318,6 +318,20 @@ function createWalletRouter({ pool, admin, firebaseDb }) {
 
             let operation = operationResult.rows[0];
 
+            if (operation && operation.status === 'completed') {
+                const completedBalance = await client.query(
+                    'SELECT balance FROM wallet_accounts WHERE user_id = $1',
+                    [uid]
+                );
+                await client.query('COMMIT');
+                return res.json({
+                    success: true,
+                    alreadyJoined: true,
+                    balance: Number(completedBalance.rows[0].balance),
+                    currency: 'TEST_CREDITS'
+                });
+            }
+
             if (!operation) {
                 if (tournament.status !== 'live' || tournament.locked === true) {
                     await client.query('ROLLBACK');
