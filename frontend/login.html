@@ -871,7 +871,7 @@
     async function initializeTestingWallet(user) {
         if (!user) throw new Error('Please sign in before initializing your wallet.');
 
-        const idToken = await user.getIdToken();
+        const idToken = await user.getIdToken(true);
         const response = await fetch(`${SHORA_API_BASE}/users/bootstrap`, {
             method: 'POST',
             headers: {
