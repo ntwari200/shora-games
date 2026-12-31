@@ -849,7 +849,7 @@ onAuthStateChanged(auth, async (user) => {
             userData.status = 'active';
         }
 
-        const SHORA_API_BASE = 'https://shora-backend.onrender.com/api';
+        const SHORA_API_BASE = 'https://shora-games-api.onrender.com/api';
 
         async function loadTestingWallet(user) {
             const token = await user.getIdToken(true);
