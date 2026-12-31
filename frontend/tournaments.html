@@ -2843,7 +2843,7 @@ window.handleJoinClick = function(tournamentId) {
     // Check if user already practiced
     if (userData.hasPracticed) {
         // Join directly if they've practiced before
-        joinTournament(tournamentId);
+        window.joinTournament(tournamentId);
         return;
     }
     
@@ -2890,7 +2890,7 @@ window.closeReminderAndJoin = function() {
         }
         
         // Join the tournament (pays entry fee and redirects to game)
-        joinTournament(tournamentId);
+        window.joinTournament(tournamentId);
         pendingJoinTournamentId = null;
     } else {
         showToast('No tournament selected', 'error');
