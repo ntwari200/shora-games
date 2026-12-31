@@ -664,6 +664,12 @@
         let gamesListenerUnsubscribe = null;
         let latestGamesSnapshot = {};
         let activeGameWindow = null;
+        // Competition round identity comes only from the main backend.
+        const GAME_ROUND_API_BASE = 'https://shora-backend.onrender.com/api';
+        let authoritativeRounds = {};
+        let serverClockOffsetMs = 0;
+        let roundRefreshTimer = null;
+        let roundRefreshInFlight = false;
 
         // ========================================
         // AUTH STATE
@@ -709,14 +715,14 @@
         // ========================================
 
         function loadGames() {
-            // Keep exactly one live Firebase subscription. Repeated calls after joins
-            // or other actions must not create duplicate listeners.
+            // Keep one live Firebase subscription and one server-clock poller.
             if (gamesListenerUnsubscribe) return;
+            startAuthoritativeRoundRefresh();
 
             const gamesRef = ref(db, 'games');
             gamesListenerUnsubscribe = onValue(gamesRef, (snapshot) => {
                 latestGamesSnapshot = snapshot.val() || {};
-                processGames(latestGamesSnapshot);
+                refreshAuthoritativeRounds(latestGamesSnapshot);
             }, (error) => {
                 console.error('Live game updates failed:', error);
                 showToast('Unable to receive live game updates. Please refresh.', 'error');
@@ -724,6 +730,59 @@
             });
         }
 
+        // ========================================
+        // AUTHORITATIVE ROUND CLOCK
+        // ========================================
+
+        async function refreshAuthoritativeRounds(data) {
+            if (roundRefreshInFlight) return;
+            roundRefreshInFlight = true;
+            try {
+                const entries = Object.entries(data || {}).filter(([id, game]) =>
+                    game && typeof game === 'object' && game.status !== 'inactive'
+                );
+                await Promise.all(entries.map(async ([gameId]) => {
+                    try {
+                        const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) + '/current-round',
+                            { method: 'GET', cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                        if (!response.ok) throw new Error('Round API returned HTTP ' + response.status);
+                        const payload = await response.json();
+                        if (!payload || payload.gameId !== gameId || !payload.roundId || !payload.startTime || !payload.endTime || !payload.serverTime) {
+                            throw new Error('Round API returned an incomplete round');
+                        }
+                        const serverTimeMs = Date.parse(payload.serverTime);
+                        const startTimeMs = Date.parse(payload.startTime);
+                        const endTimeMs = Date.parse(payload.endTime);
+                        if (![serverTimeMs, startTimeMs, endTimeMs].every(Number.isFinite) || endTimeMs <= startTimeMs) {
+                            throw new Error('Round API returned invalid timestamps');
+                        }
+                        serverClockOffsetMs = serverTimeMs - Date.now();
+                        const isOpen = payload.status === 'open' && serverTimeMs >= startTimeMs && serverTimeMs < endTimeMs;
+                        authoritativeRounds[gameId] = {
+                            gameId: gameId, roundId: payload.roundId, roundNumber: payload.roundNumber,
+                            startTime: payload.startTime, endTime: payload.endTime, joinStart: payload.startTime,
+                            status: isOpen ? 'open' : 'ended',
+                            statusLabel: isOpen ? '🟢 Join Now!' : '✅ Ended',
+                            statusClass: isOpen ? 'live' : 'ended',
+                            isOpen: isOpen, isActive: isOpen, isEnded: !isOpen,
+                            roundSettings: payload.settings || {}, prizeDistribution: payload.prizeDistribution || {},
+                            serverTime: payload.serverTime, settingsSource: payload.settingsSource || 'current'
+                        };
+                    } catch (error) {
+                        console.error('Authoritative round lookup failed for ' + gameId + ':', error);
+                        delete authoritativeRounds[gameId]; // Fail closed; never fall back to browser time.
+                    }
+                }));
+                processGames(latestGamesSnapshot);
+            } finally {
+                roundRefreshInFlight = false;
+            }
+        }
+
+        function startAuthoritativeRoundRefresh() {
+            if (roundRefreshTimer) clearInterval(roundRefreshTimer);
+            roundRefreshTimer = setInterval(() => refreshAuthoritativeRounds(latestGamesSnapshot), 10000);
+        }
         // ========================================
         // LIVE PLAYER COUNT FOR EACH ROUND
         // ========================================
@@ -767,7 +826,7 @@
                 
                 // Get current round info and subscribe to this round's own player list.
                 // Never use the persistent game.stats.currentPlayers value for live capacity.
-                const currentRound = getCurrentRound(game, id);
+                const currentRound = authoritativeRounds[id] || null;
                 const currentRoundPlayers = currentRound?.roundId
                     ? (roundPlayerCounts[id + '/' + currentRound.roundId] || 0)
                     : 0;
@@ -795,20 +854,20 @@
                     url: game.url || '',
                     
                     roundSettings: {
-                        duration: currentRound.roundSettings?.duration || 15,
-                        minPlayers: currentRound.roundSettings?.minPlayers || 2,
-                        maxPlayers: currentRound.roundSettings?.maxPlayers || 50,
-                        entryFee: currentRound.roundSettings?.entryFee || 100,
-                        breakDuration: currentRound.roundSettings?.breakDuration || 10,
-                        refundBreak: currentRound.roundSettings?.refundBreak || 5,
-                        enabled: currentRound.roundSettings?.enabled !== false
+                        duration: currentRound?.roundSettings?.duration || 15,
+                        minPlayers: currentRound?.roundSettings?.minPlayers || 2,
+                        maxPlayers: currentRound?.roundSettings?.maxPlayers || 50,
+                        entryFee: currentRound?.roundSettings?.entryFee || 100,
+                        breakDuration: currentRound?.roundSettings?.breakDuration || 10,
+                        refundBreak: currentRound?.roundSettings?.refundBreak || 5,
+                        enabled: currentRound?.roundSettings?.enabled !== false
                     },
                     
                     prizeDistribution: {
-                        tiers: currentRound.prizeDistribution?.tiers || { '1st': 60, '2nd': 25, '3rd': 15 },
-                        platformFee: currentRound.prizeDistribution?.platformFee || 10,
-                        distributionModel: currentRound.prizeDistribution?.distributionModel || 'dynamic',
-                        participationBonus: currentRound.prizeDistribution?.participationBonus || false
+                        tiers: currentRound?.prizeDistribution?.tiers || { '1st': 60, '2nd': 25, '3rd': 15 },
+                        platformFee: currentRound?.prizeDistribution?.platformFee || 10,
+                        distributionModel: currentRound?.prizeDistribution?.distributionModel || 'dynamic',
+                        participationBonus: currentRound?.prizeDistribution?.participationBonus || false
                     },
                     
                     currentRound: currentRound,
@@ -899,7 +958,7 @@
         // ========================================
 
         function getTimeRemaining(targetTime) {
-            const now = Date.now();
+            const now = Date.now() + serverClockOffsetMs;
             const target = new Date(targetTime).getTime();
             const diff = target - now;
             
@@ -942,7 +1001,7 @@
             console.log(`   Locked: ${game.locked}`);
             console.log(`   Status: ${game.status}`);
             
-            const round = getCurrentRound(game, gameId);
+            const round = game.currentRound;
             console.log(`   Round #${round.roundNumber}`);
             console.log(`   Join Start: ${new Date(round.joinStart).toLocaleTimeString()}`);
             console.log(`   Start Time: ${new Date(round.startTime).toLocaleTimeString()}`);
@@ -1179,6 +1238,12 @@
                             <i class="fas fa-users"></i> Full (${currentPlayers}/${maxPlayers})
                         </button>
                     `;
+                } else if (!round) {
+                    buttonsHtml += `
+                        <button class="btn btn-card-blocked" disabled>
+                            <i class="fas fa-sync-alt"></i> Syncing Round...
+                        </button>
+                    `;
                 } else if (isEnded) {
                     // Round ended - wait for next
                     const nextRoundTime = new Date(round.endTime);
@@ -1322,6 +1387,12 @@
             const game = allGames.find(g => g.id === gameId);
             if (!game) {
                 showToast('Game not found', 'error');
+                return;
+            }
+
+            // Do not allow competition joins while the authoritative round clock is unavailable.
+            if (!game.currentRound) {
+                showToast('Round clock is unavailable. Please try again shortly.', 'error');
                 return;
             }
 
@@ -1517,7 +1588,7 @@
                 const game = allGames.find(item => item.id === data.gameId);
                 if (!game || !game.currentRound || data.roundId !== game.currentRound.roundId) return reject('This is not the current round.');
                 const roundEndMs = new Date(game.currentRound.endTime).getTime();
-                if (!Number.isFinite(roundEndMs) || Date.now() >= roundEndMs) return reject('The round has ended. Score not saved.');
+                if (!Number.isFinite(roundEndMs) || Date.now() + serverClockOffsetMs >= roundEndMs) return reject('The round has ended. Score not saved.');
                 const submittedScore = Number(data.score);
                 if (!Number.isSafeInteger(submittedScore) || submittedScore < 0) return reject('Invalid score.');
                 const playerRef = ref(db, `rounds/${data.gameId}/${data.roundId}/players/${currentUser.uid}`);
