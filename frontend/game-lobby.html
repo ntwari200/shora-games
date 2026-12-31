@@ -129,6 +129,46 @@
             .user-nav-link span { font-size: 0.6rem; }
         }
 
+        /* ===== ANIMATED ROUND RESULTS ===== */
+        .round-results-panel {
+            margin: 22px 0 28px;
+            padding: 20px;
+            border: 1px solid rgba(0,191,255,0.22);
+            border-radius: 18px;
+            background: linear-gradient(135deg, rgba(9,28,48,0.96), rgba(7,17,31,0.98));
+            box-shadow: 0 16px 42px rgba(0,0,0,0.28);
+            overflow: hidden;
+        }
+        .round-results-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
+        .round-results-heading h2 { color:var(--text); font-size:1.25rem; margin:4px 0; }
+        .round-results-heading p { color:var(--muted); font-size:0.78rem; }
+        .results-kicker { color:var(--primary); font-size:0.62rem; font-weight:800; letter-spacing:2px; }
+        .round-results-actions { display:flex; gap:8px; flex-wrap:wrap; }
+        .results-history-btn { border:1px solid rgba(0,191,255,0.35); color:#d9f5ff; background:rgba(0,191,255,0.08); padding:9px 13px; border-radius:9px; cursor:pointer; font-size:0.72rem; font-weight:700; }
+        .results-history-btn:hover { background:rgba(0,191,255,0.18); }
+        .latest-round-result { animation:resultsPanelIn .55s ease both; }
+        .results-summary { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; padding:12px 14px; border-radius:12px; background:rgba(0,191,255,0.07); }
+        .results-summary strong { color:#fff; font-size:0.88rem; }
+        .results-summary span { color:var(--muted); font-size:0.68rem; }
+        .results-outcome { color:var(--success) !important; font-weight:800; }
+        .results-table-wrap { overflow-x:auto; border-radius:12px; border:1px solid rgba(255,255,255,0.08); }
+        .results-table { width:100%; border-collapse:collapse; min-width:560px; }
+        .results-table th { text-align:left; color:#8ea8be; background:rgba(255,255,255,0.035); font-size:0.64rem; letter-spacing:1px; padding:11px 12px; }
+        .results-table td { color:#e9f4ff; padding:12px; border-top:1px solid rgba(255,255,255,0.055); font-size:0.76rem; }
+        .results-table tr { animation:resultsRowIn .45s ease both; }
+        .results-table tr:first-child td { color:#ffe58a; }
+        .results-rank { font-weight:900; white-space:nowrap; }
+        .results-reward { color:var(--success) !important; font-weight:800; white-space:nowrap; }
+        .results-empty { padding:24px 12px; text-align:center; color:var(--muted); font-size:0.78rem; }
+        .round-results-history { margin-top:14px; display:grid; gap:8px; }
+        .history-round-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 12px; background:rgba(255,255,255,0.035); border:1px solid rgba(255,255,255,0.06); border-radius:10px; animation:resultsRowIn .35s ease both; }
+        .history-round-row strong { color:#eaf6ff; font-size:0.75rem; }
+        .history-round-row span { color:var(--muted); font-size:0.65rem; }
+        .history-round-row button { border:0; border-radius:7px; padding:7px 10px; background:rgba(0,191,255,0.13); color:#c8f3ff; cursor:pointer; font-size:0.65rem; font-weight:800; }
+        @keyframes resultsPanelIn { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+        @keyframes resultsRowIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+        @media (max-width:600px) { .round-results-panel { padding:14px; } .round-results-heading h2 { font-size:1.05rem; } }
+
         /* ===== CONTAINER ===== */
         .container { max-width: 1280px; margin: 0 auto; padding: 16px 16px 40px; position: relative; z-index: 2; }
 
@@ -599,6 +639,24 @@
         </div>
 
         <!-- ===== GAME GRID ===== -->
+        <section class="round-results-panel" id="roundResultsPanel" aria-live="polite">
+            <div class="round-results-heading">
+                <div>
+                    <div class="results-kicker">SHORA GAMES · LIVE HISTORY</div>
+                    <h2>🏆 Latest Round Results</h2>
+                    <p id="roundResultsSubtitle">Completed round results will appear here automatically.</p>
+                </div>
+                <div class="round-results-actions">
+                    <button type="button" id="roundHistoryToggle" class="results-history-btn">Previous rounds</button>
+                    <button type="button" id="roundResultsLatestBtn" class="results-history-btn" hidden>Back to latest</button>
+                </div>
+            </div>
+            <div id="latestRoundResult" class="latest-round-result">
+                <div class="results-empty">Waiting for the first completed round...</div>
+            </div>
+            <div id="roundResultsHistory" class="round-results-history" hidden></div>
+        </section>
+
         <div id="gameGrid" class="game-grid">
             <div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--muted);">
                 <div class="loading-spinner" style="display:inline-block;width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top:3px solid var(--primary);border-radius:50%;animation:spin 0.8s linear infinite;"></div>
