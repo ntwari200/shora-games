@@ -300,7 +300,8 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
     const suppliedSecret = String(req.headers['x-shora-worker-secret'] || '');
     const expectedBuffer = Buffer.from(expectedSecret);
     const suppliedBuffer = Buffer.from(suppliedSecret);
-    if (!expectedSecret) return res.status(503).json({ error: 'Game round worker secret is not configured' });
+    if (expectedSecret.length < 32) return res.status(503).json({ error: 'Game round worker secret must be configured with at least 32 characters' });
+    if (!firebaseDb) return res.status(503).json({ error: 'Firebase Admin is unavailable for wallet settlement' });
     if (expectedBuffer.length !== suppliedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, suppliedBuffer)) {
         return res.status(401).json({ error: 'Unauthorized worker request' });
     }
