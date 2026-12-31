@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS game_round_attempts (
     user_id TEXT NOT NULL,
     attempt_token_hash TEXT NOT NULL CHECK (length(attempt_token_hash) = 64),
     round_end_at TIMESTAMPTZ NOT NULL,
+    started_at TIMESTAMPTZ,
     token_expires_at TIMESTAMPTZ NOT NULL,
     status TEXT NOT NULL DEFAULT 'claimed'
         CHECK (status IN ('claimed', 'score_pending', 'submitted', 'rejected', 'expired')),
@@ -25,3 +26,4 @@ CREATE INDEX IF NOT EXISTS idx_game_round_attempts_round
 
 CREATE INDEX IF NOT EXISTS idx_game_round_attempts_user
     ON game_round_attempts (user_id, created_at DESC);
+ALTER TABLE game_round_attempts ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
