@@ -189,7 +189,16 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
         if (!Number.isSafeInteger(entryFee) || entryFee < 0 || !Number.isSafeInteger(maxPlayers) || maxPlayers < 1) return res.status(503).json({ error: 'Round entry settings are invalid' });
         const playerRef = firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid);
         const existingPlayer = await playerRef.once('value');
-        if (existingPlayer.exists()) return res.status(409).json({ code: 'ALREADY_JOINED', error: 'You already joined this round' });
+        if (existingPlayer.exists()) {
+            const existing = existingPlayer.val() || {};
+            if (existing.joinId) {
+                await pool.query(
+                    "UPDATE game_round_joins SET status = 'joined', joined_at = COALESCE(joined_at, NOW()) WHERE id = $1 AND game_id = $2 AND round_id = $3 AND user_id = $4",
+                    [existing.joinId, gameId, roundId, uid]
+                );
+            }
+            return res.status(409).json({ code: 'ALREADY_JOINED', error: 'You already joined this round' });
+        }
         client = await pool.connect();
         await client.query('BEGIN');
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [gameId, roundId]);
