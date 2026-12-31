@@ -730,6 +730,10 @@
         let serverClockOffsetMs = 0;
         let roundRefreshTimer = null;
         let roundRefreshInFlight = false;
+        let roundResultsGameId = null;
+        let roundResultsPollTimer = null;
+        let latestRoundResultCache = null;
+        let selectedArchivedRoundId = null;
 
         // ========================================
         // AUTH STATE
@@ -965,6 +969,7 @@
             document.getElementById('gameBadge').textContent = games.filter(g => g.status === 'active').length;
             
             renderGames(games);
+            startRoundResultsPolling();
             
             // Start countdowns for all games
             games.forEach(game => {
@@ -1664,6 +1669,147 @@
             console.log(`🔍 No specific wrapper found for "${gameName}", using default`);
             return wrapperMap.default;
         }
+        // ========================================
+        // LATEST ROUND RESULTS + ARCHIVE
+        // ========================================
+        function escapeResultsText(value) {
+            return String(value ?? '').replace(/[&<>\"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[character]));
+        }
+
+        function getResultsGame() {
+            return allGames.find(game => String(game.name || '').toLowerCase().includes('flappy')) || allGames[0] || null;
+        }
+
+        function formatResultsDate(value) {
+            const date = new Date(value);
+            if (!Number.isFinite(date.getTime())) return 'Date unavailable';
+            return new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kigali', dateStyle: 'medium', timeStyle: 'short' }).format(date);
+        }
+
+        function resultAward(player) {
+            const prize = Number(player.prize || 0);
+            const refund = Number(player.refund || 0);
+            const bonus = Number(player.participationBonus || 0);
+            const parts = [];
+            if (prize > 0) parts.push('Prize ' + prize.toLocaleString());
+            if (refund > 0) parts.push('Refund ' + refund.toLocaleString());
+            if (bonus > 0) parts.push('Bonus ' + bonus.toLocaleString());
+            return parts.length ? parts.join(' · ') : '—';
+        }
+
+        function renderRoundResult(result) {
+            const target = document.getElementById('latestRoundResult');
+            const subtitle = document.getElementById('roundResultsSubtitle');
+            if (!result) {
+                target.innerHTML = '<div class="results-empty">No completed round results yet. Results will appear here after a round is finalized.</div>';
+                subtitle.textContent = 'Waiting for the first completed round.';
+                return;
+            }
+            const players = Array.isArray(result.players) ? result.players.slice() : [];
+            players.sort((a, b) => {
+                const ar = Number.isFinite(Number(a.rank)) ? Number(a.rank) : 999999;
+                const br = Number.isFinite(Number(b.rank)) ? Number(b.rank) : 999999;
+                return ar - br || Number(b.score || 0) - Number(a.score || 0) || String(a.username).localeCompare(String(b.username));
+            });
+            const outcomeLabel = result.outcome === 'competition' ? 'Competition completed' :
+                result.outcome === 'single-player-refund' ? 'Refund · Only one valid score' : 'Refund · No valid scores';
+            const statusLabel = result.settlementStatus === 'settled' ? 'CREDITS SETTLED' :
+                result.settlementStatus === 'failed' ? 'SETTLEMENT NEEDS RETRY' : 'SETTLEMENT PROCESSING';
+            const rows = players.map((player, index) => {
+                const rank = player.rank === null || player.rank === undefined ? '—' : '#' + player.rank;
+                const score = player.score === null || player.score === undefined ? 'No score' : Number(player.score).toLocaleString();
+                return '<tr style="animation-delay:' + Math.min(index * 55, 600) + 'ms">' +
+                    '<td class="results-rank">' + escapeResultsText(rank) + '</td>' +
+                    '<td>' + escapeResultsText(player.username || 'Player') + '</td>' +
+                    '<td>' + escapeResultsText(score) + '</td>' +
+                    '<td class="results-reward">' + escapeResultsText(resultAward(player)) + '</td>' +
+                    '</tr>';
+            }).join('');
+            subtitle.textContent = (result.gameName || 'Game') + ' · Round ' + result.roundId;
+            target.innerHTML =
+                '<div class="results-summary"><div><strong>' + escapeResultsText(result.gameName || 'Game') + '</strong><br><span>' + escapeResultsText(formatResultsDate(result.endedAt)) + ' · ' + Number(result.totalPlayed || 0) + ' scored / ' + Number(result.totalJoined || 0) + ' joined</span></div>' +
+                '<div><strong class="results-outcome">' + escapeResultsText(outcomeLabel) + '</strong><br><span>' + escapeResultsText(statusLabel) + ' · Prize pool ' + Number(result.prizePool || 0).toLocaleString() + ' credits</span></div></div>' +
+                '<div class="results-table-wrap"><table class="results-table"><thead><tr><th>RANK</th><th>PLAYER</th><th>SCORE</th><th>AWARD</th></tr></thead><tbody>' +
+                (rows || '<tr><td colspan="4">No players were recorded.</td></tr>') + '</tbody></table></div>';
+        }
+
+        async function loadLatestRoundResult() {
+            const game = getResultsGame();
+            if (!game) return;
+            if (roundResultsGameId !== game.id) {
+                roundResultsGameId = game.id;
+                latestRoundResultCache = null;
+                selectedArchivedRoundId = null;
+            }
+            try {
+                const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(game.id) + '/results/latest', { cache: 'no-store' });
+                if (!response.ok) throw new Error('Results API returned HTTP ' + response.status);
+                const payload = await response.json();
+                latestRoundResultCache = payload.result || null;
+                if (!selectedArchivedRoundId) renderRoundResult(latestRoundResultCache);
+            } catch (error) {
+                console.warn('Latest round results are not available yet:', error);
+            }
+        }
+
+        function startRoundResultsPolling() {
+            if (!roundResultsPollTimer && getResultsGame()) {
+                loadLatestRoundResult();
+                roundResultsPollTimer = setInterval(loadLatestRoundResult, 15000);
+            }
+        }
+
+        async function loadRoundResultsHistory() {
+            const game = getResultsGame();
+            const history = document.getElementById('roundResultsHistory');
+            if (!game) return;
+            history.hidden = false;
+            history.innerHTML = '<div class="results-empty">Loading previous rounds...</div>';
+            try {
+                const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(game.id) + '/results/history?limit=20', { cache: 'no-store' });
+                if (!response.ok) throw new Error('History API returned HTTP ' + response.status);
+                const payload = await response.json();
+                const rounds = Array.isArray(payload.results) ? payload.results : [];
+                if (!rounds.length) { history.innerHTML = '<div class="results-empty">No archived rounds yet.</div>'; return; }
+                history.innerHTML = rounds.map((round, index) =>
+                    '<div class="history-round-row" style="animation-delay:' + Math.min(index * 40, 500) + 'ms">' +
+                    '<div><strong>' + escapeResultsText(round.gameName || 'Game') + ' · ' + escapeResultsText(round.roundId) + '</strong><br><span>' + escapeResultsText(formatResultsDate(round.endedAt)) + ' · ' + Number(round.totalPlayed || 0) + ' scored</span></div>' +
+                    '<button type="button" data-round-id="' + escapeResultsText(round.roundId) + '">View result</button></div>'
+                ).join('');
+            } catch (error) {
+                history.innerHTML = '<div class="results-empty">Could not load round history. Please try again.</div>';
+            }
+        }
+
+        async function viewArchivedRound(roundId) {
+            const game = getResultsGame();
+            if (!game || !roundId) return;
+            try {
+                const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(game.id) + '/results/' + encodeURIComponent(roundId), { cache: 'no-store' });
+                if (!response.ok) throw new Error('Archived result API returned HTTP ' + response.status);
+                const payload = await response.json();
+                selectedArchivedRoundId = roundId;
+                renderRoundResult(payload.result || null);
+                document.getElementById('roundResultsLatestBtn').hidden = false;
+            } catch (error) {
+                showToast('Could not load that archived round.', 'error');
+            }
+        }
+
+        document.getElementById('roundHistoryToggle').addEventListener('click', () => {
+            const history = document.getElementById('roundResultsHistory');
+            if (!history.hidden) { history.hidden = true; return; }
+            loadRoundResultsHistory();
+        });
+        document.getElementById('roundResultsLatestBtn').addEventListener('click', () => {
+            selectedArchivedRoundId = null;
+            document.getElementById('roundResultsLatestBtn').hidden = true;
+            renderRoundResult(latestRoundResultCache);
+        });
+        document.getElementById('roundResultsHistory').addEventListener('click', event => {
+            const button = event.target.closest('[data-round-id]');
+            if (button) viewArchivedRound(button.getAttribute('data-round-id'));
+        });
         // ========================================
         // SHOW GAME INFO
         // ========================================
