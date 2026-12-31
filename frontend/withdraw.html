@@ -107,7 +107,7 @@
         }
 
         try {
-            const token = await user.getIdToken();
+            const token = await user.getIdToken(true);
             const bootstrapResponse = await fetch(`${API_BASE}/users/bootstrap`, {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
