@@ -142,4 +142,18 @@ CREATE TABLE IF NOT EXISTS game_round_events (
 CREATE INDEX IF NOT EXISTS idx_game_round_events_round_created
     ON game_round_events (round_id, created_at);
 
+
+-- The migration timestamp distinguishes genuinely new Firebase Auth accounts
+-- from accounts that existed before the shared-wallet cutover.
+CREATE TABLE IF NOT EXISTS wallet_system_settings (
+    singleton_id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (singleton_id = 1),
+    wallet_cutover_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    starter_credit_amount BIGINT NOT NULL DEFAULT 10000 CHECK (starter_credit_amount >= 0),
+    currency TEXT NOT NULL DEFAULT 'TEST_CREDITS' CHECK (currency = 'TEST_CREDITS')
+);
+
+INSERT INTO wallet_system_settings (singleton_id)
+VALUES (1)
+ON CONFLICT (singleton_id) DO NOTHING;
+
 COMMIT;
