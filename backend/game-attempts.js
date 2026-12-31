@@ -17,4 +17,12 @@ function isValidCompetitionScore(value) {
     return Number.isSafeInteger(value) && value >= 0 && value <= 1000000000;
 }
 
-module.exports = { createAttemptToken, hashAttemptToken, isValidCompetitionScore };
+function hasAttemptStarted(attempt) {
+    if (!attempt || !attempt.started_at) return false;
+    const startedAt = attempt.started_at instanceof Date
+        ? attempt.started_at.getTime()
+        : Date.parse(attempt.started_at);
+    return Number.isFinite(startedAt);
+}
+
+module.exports = { createAttemptToken, hashAttemptToken, isValidCompetitionScore, hasAttemptStarted };
