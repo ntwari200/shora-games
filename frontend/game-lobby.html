@@ -1198,6 +1198,12 @@
                             <i class="fas fa-pause-circle"></i> ${game.status === 'maintenance' ? 'Maintenance' : 'Inactive'}
                         </button>
                     `;
+                } else if (!String(game.name || '').toLowerCase().includes('flappy')) {
+                    buttonsHtml += `
+                        <button class="btn btn-card-blocked" disabled>
+                            <i class="fas fa-hourglass-half"></i> Competition Setup Pending
+                        </button>
+                    `;
                 } else if (userHasJoined && userHasPlayed) {
                     buttonsHtml += `
                         <button class="btn btn-card-blocked" disabled>
@@ -1384,6 +1390,10 @@
 
             if (game.status !== 'active') {
                 showToast('Game is not active', 'error');
+                return;
+            }
+            if (!String(game.name || '').toLowerCase().includes('flappy')) {
+                showToast('Competition joining is being enabled for Flappy Bird first. This game remains available in Demo.', 'warning');
                 return;
             }
 
