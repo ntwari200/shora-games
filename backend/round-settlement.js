@@ -120,7 +120,7 @@ function calculateRoundSettlement(input) {
     }
 
     const eligibleBonusPlayers = validPlayers.filter(player => !prizeRankedUids.has(player.uid));
-    const requestedBonusPool = bonusEnabled ? Math.floor(prizePool * 0.05) : 0;
+    const requestedBonusPool = bonusEnabled ? Math.round(prizePool * 0.05) : 0;
     const bonusPerPlayer = eligibleBonusPlayers.length
         ? Math.min(bonusCap, Math.floor(prizePool / eligibleBonusPlayers.length), Math.round(requestedBonusPool / eligibleBonusPlayers.length))
         : 0;
