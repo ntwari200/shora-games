@@ -113,23 +113,20 @@ function calculateRoundSettlement(input) {
     const bonusEnabled = input.participationBonus === true;
     const bonusCap = integer(input.participationBonusCap ?? 50, 'participationBonusCap');
     const prizeRankedUids = new Set();
-    let usedPrizePercent = 0;
     for (const group of rankGroups) {
         if (group.combinedPercent > 0) {
             group.players.forEach(player => prizeRankedUids.add(player.uid));
-            usedPrizePercent += group.combinedPercent;
         }
     }
 
     const eligibleBonusPlayers = validPlayers.filter(player => !prizeRankedUids.has(player.uid));
     const requestedBonusPool = bonusEnabled ? Math.floor(prizePool * 0.05) : 0;
     const bonusPerPlayer = eligibleBonusPlayers.length
-        ? Math.min(bonusCap, Math.floor(requestedBonusPool / eligibleBonusPlayers.length))
+        ? Math.min(bonusCap, Math.floor(prizePool / eligibleBonusPlayers.length), Math.round(requestedBonusPool / eligibleBonusPlayers.length))
         : 0;
     const participationBonusTotal = bonusPerPlayer * eligibleBonusPlayers.length;
 
     const winnerPool = prizePool - participationBonusTotal;
-    const winnerAmounts = allocateEqually(0, 0);
     const payoutRows = [];
     let distributedPrize = 0;
 
