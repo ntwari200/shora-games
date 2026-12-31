@@ -659,6 +659,8 @@
         let allGames = [];
         let userJoinedRounds = {};
         let countdownIntervals = {};
+        let gamesListenerUnsubscribe = null;
+        let latestGamesSnapshot = {};
         let activeGameWindow = null;
 
         // ========================================
@@ -705,15 +707,18 @@
         // ========================================
 
         function loadGames() {
+            // Keep exactly one live Firebase subscription. Repeated calls after joins
+            // or other actions must not create duplicate listeners.
+            if (gamesListenerUnsubscribe) return;
+
             const gamesRef = ref(db, 'games');
-            
-            onValue(gamesRef, (snapshot) => {
-                const data = snapshot.val();
-                if (data) {
-                    processGames(data);
-                } else {
-                    processGames({});
-                }
+            gamesListenerUnsubscribe = onValue(gamesRef, (snapshot) => {
+                latestGamesSnapshot = snapshot.val() || {};
+                processGames(latestGamesSnapshot);
+            }, (error) => {
+                console.error('Live game updates failed:', error);
+                showToast('Unable to receive live game updates. Please refresh.', 'error');
+                gamesListenerUnsubscribe = null;
             });
         }
 
@@ -975,8 +980,9 @@
                     clearInterval(countdownIntervals[gameId]);
                     timerElement.textContent = '00:00';
                     timerElement.className = 'countdown-timer live-text';
-                    // Reload games to update round status
-                    loadGames();
+                    // Advance the round locally without adding another Firebase listener.
+                    // Admin changes will still arrive through the single onValue subscription.
+                    processGames(latestGamesSnapshot);
                     return;
                 }
 
