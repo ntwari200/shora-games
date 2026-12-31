@@ -399,6 +399,7 @@
         let score = 0;
         let gameLoaded = false;
         let messageListener = null;
+        let gameOverReceived = false;
 
         // ========================================
         // GET URL PARAMETERS
@@ -493,16 +494,11 @@
         // ========================================
 
         function handleGameMessage(event) {
-            // Accept messages from our domain and PlayCanvas CDN
-            const allowedOrigins = [
-                window.location.origin,
-                'https://playcanv.as',
-                'https://s3-eu-west-1.amazonaws.com',
-                'null'
-            ];
-            
-            // For demo, accept all messages
-            // if (!allowedOrigins.includes(event.origin)) return;
+            // Only accept lifecycle and score messages from our own game iframe.
+            const iframe = document.getElementById('gameIframe');
+            if (!iframe || event.origin !== window.location.origin || event.source !== iframe.contentWindow) {
+                return;
+            }
 
             const data = event.data;
             if (typeof data !== 'object' || !data) return;
@@ -515,13 +511,22 @@
                     updateScoreDisplay(score);
                     break;
 
-                case 'gameOver':
-                    console.log('💀 Game Over! Score:', data.score);
-                    showToast(`Game Over! Score: ${data.score}`, 'warning');
+                case 'gameOver': {
+                    if (gameOverReceived) return;
+                    const finalScore = Number(data.score);
+                    if (!Number.isSafeInteger(finalScore) || finalScore < 0) return;
+                    gameOverReceived = true;
+                    score = finalScore;
+                    updateScoreDisplay(finalScore);
+                    document.getElementById('gameStatusText').textContent = 'Game Over';
+                    console.log('💀 Flappy Bird Game Over. Final score:', finalScore);
+                    showToast(`Game Over! Score: ${finalScore}`, 'warning');
                     break;
+                }
 
                 case 'gameStarted':
-                    console.log('🎮 Game started!');
+                    gameOverReceived = false;
+                    console.log('🎮 Flappy Bird attempt started!');
                     document.getElementById('gameStatusText').textContent = 'Playing';
                     break;
 
