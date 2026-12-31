@@ -6,12 +6,13 @@ These tables are for Games only. Tournament tables and tournament workflows are 
 ## Data ownership
 - `game_round_results` stores one immutable snapshot per `(game_id, round_id)`.
 - `game_round_settlement_entries` stores idempotent settlement instructions for each user and entry type.
+- `game_round_attempts` is the authoritative record of claimed competition attempts and accepted scores. Its unique `(game_id, round_id, user_id)` key enforces one attempt per player per round.
 - `game_latest_round_results` points to the most recently completed round. It never replaces archived rows.
 
 ## Required server workflow
 1. Authenticate the Firebase ID token. Never trust a submitted `user_id` from the browser.
 2. Lock/finalize a round using a Neon transaction and a unique `(game_id, round_id)` key.
-3. Read the authoritative participation/score records, verify the round deadline, freeze settings and participant data, and calculate results.
+3. Read joined-player membership from the round participation path, but read accepted scores only from Neon `game_round_attempts` rows with `status = 'submitted'`. Never use client-writable Firebase `score`, `bestScore`, or `hasPlayed` fields as the source of truth for ranking. Verify the round deadline, freeze settings and participant data, and calculate results.
 4. Insert the result snapshot and settlement entries in one Neon transaction. Repeated finalization requests must return the existing result and must not create additional entries.
 
 ## Calculation rules
