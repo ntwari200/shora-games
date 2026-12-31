@@ -1376,7 +1376,9 @@
 
             // ✅ REMOVED: No check for isOpen - allow joining anytime
             // Just check if round has ended
-            if (game.currentRound?.isEnded) {
+            if (game.currentRound?.isEnded ||
+                Date.now() + serverClockOffsetMs >= Date.parse(game.currentRound.endTime)) {
+                refreshAuthoritativeRounds(latestGamesSnapshot);
                 showToast('⏳ Round has ended. Wait for the next round!', 'warning');
                 return;
             }
@@ -1485,6 +1487,11 @@
             const roundId = game.currentRound?.roundId;
             if (!roundId) {
                 showToast('No active round found', 'error');
+                return;
+            }
+            if (Date.now() + serverClockOffsetMs >= Date.parse(game.currentRound.endTime)) {
+                refreshAuthoritativeRounds(latestGamesSnapshot);
+                showToast('This round has ended. Wait for the next round.', 'warning');
                 return;
             }
 
