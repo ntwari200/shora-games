@@ -756,21 +756,20 @@
                     url: game.url || '',
                     
                     roundSettings: {
-                        duration: game.roundSettings?.duration || 15,
-                        joinWindow: game.roundSettings?.joinWindow || 5,
-                        minPlayers: game.roundSettings?.minPlayers || 2,
-                        maxPlayers: game.roundSettings?.maxPlayers || 50,
-                        entryFee: game.roundSettings?.entryFee || 100,
-                        breakDuration: game.roundSettings?.breakDuration || 10,
-                        refundBreak: game.roundSettings?.refundBreak || 5,
-                        enabled: game.roundSettings?.enabled || false
+                        duration: currentRound.roundSettings?.duration || 15,
+                        minPlayers: currentRound.roundSettings?.minPlayers || 2,
+                        maxPlayers: currentRound.roundSettings?.maxPlayers || 50,
+                        entryFee: currentRound.roundSettings?.entryFee || 100,
+                        breakDuration: currentRound.roundSettings?.breakDuration || 10,
+                        refundBreak: currentRound.roundSettings?.refundBreak || 5,
+                        enabled: currentRound.roundSettings?.enabled !== false
                     },
                     
                     prizeDistribution: {
-                        tiers: game.prizeDistribution?.tiers || { '1st': 60, '2nd': 25, '3rd': 15 },
-                        platformFee: game.prizeDistribution?.platformFee || 10,
-                        distributionModel: game.prizeDistribution?.distributionModel || 'dynamic',
-                        participationBonus: game.prizeDistribution?.participationBonus || false
+                        tiers: currentRound.prizeDistribution?.tiers || { '1st': 60, '2nd': 25, '3rd': 15 },
+                        platformFee: currentRound.prizeDistribution?.platformFee || 10,
+                        distributionModel: currentRound.prizeDistribution?.distributionModel || 'dynamic',
+                        participationBonus: currentRound.prizeDistribution?.participationBonus || false
                     },
                     
                     currentRound: currentRound,
@@ -824,74 +823,40 @@
 
         function getCurrentRound(game) {
             const now = new Date();
-            const duration = game.roundSettings?.duration || 15;
-            
-            const startOfDay = new Date(now);
-            startOfDay.setHours(0, 0, 0, 0);
-            
-            const minutesSinceMidnight = (now.getHours() * 60) + now.getMinutes();
-            const currentRoundIndex = Math.floor(minutesSinceMidnight / duration);
-            
-            const roundStart = new Date(startOfDay);
-            roundStart.setMinutes(roundStart.getMinutes() + (currentRoundIndex * duration));
-            
-            const roundEnd = new Date(roundStart);
-            roundEnd.setMinutes(roundEnd.getMinutes() + duration);
-            
-            const roundId = `round_${currentRoundIndex + 1}`;
-            
-            // DEBUG LOGS
-            console.log(`🕐 Round #${currentRoundIndex + 1} for ${game.name || 'game'}`);
-            console.log(`   Round Start: ${roundStart.toLocaleTimeString()}`);
-            console.log(`   Round End: ${roundEnd.toLocaleTimeString()}`);
-            console.log(`   Current Time: ${now.toLocaleTimeString()}`);
-            
-            let status = 'scheduled';
-            let statusLabel = '⏳ Upcoming';
-            let statusClass = 'soon';
-            let isOpen = false;
-            let isActive = false;
-            let isEnded = false;
-            
-            // ✅ ROUND IS OPEN FOR JOINING AT ANY TIME DURING THE ROUND
-            if (now >= roundStart && now < roundEnd) {
-                status = 'open';
-                statusLabel = '🟢 Join Now!';
-                statusClass = 'live';
-                isOpen = true;
-                isActive = true;
-                console.log('   ✅ ROUND IS OPEN - Join anytime!');
-            } 
-            // ROUND HAS ENDED
-            else if (now >= roundEnd) {
-                status = 'ended';
-                statusLabel = '✅ Ended';
-                statusClass = 'ended';
-                isEnded = true;
-                console.log('   ✅ ROUND HAS ENDED');
-            } 
-            // ROUND IS SCHEDULED (waiting for next round)
-            else {
-                status = 'scheduled';
-                statusLabel = '⏳ Upcoming';
-                statusClass = 'soon';
-                console.log('   ⏳ ROUND IS SCHEDULED - Waiting for next round');
+            const baseSettings = game.roundSettings || {};
+            const pending = game.pendingRoundSettings;
+            const effectiveAt = pending?.effectiveAt ? new Date(pending.effectiveAt).getTime() : NaN;
+            const pendingActive = Number.isFinite(effectiveAt) && now.getTime() >= effectiveAt;
+            const settings = pendingActive ? pending : baseSettings;
+            const duration = Math.max(5, Number(settings.duration) || 15);
+            let roundStart, roundEnd, roundIndex, roundId;
+            if (pendingActive) {
+                const anchor = new Date(effectiveAt);
+                roundIndex = Math.floor((now.getTime() - effectiveAt) / (duration * 60000));
+                roundStart = new Date(anchor.getTime() + roundIndex * duration * 60000);
+                roundEnd = new Date(roundStart.getTime() + duration * 60000);
+                roundId = `round_${roundStart.getTime()}`;
+            } else {
+                const dayStart = new Date(now); dayStart.setHours(0,0,0,0);
+                roundIndex = Math.floor((now.getHours()*60 + now.getMinutes()) / duration);
+                roundStart = new Date(dayStart);
+                roundStart.setMinutes(roundStart.getMinutes() + roundIndex * duration);
+                roundEnd = new Date(roundStart.getTime() + duration * 60000);
+                roundId = `round_${roundIndex + 1}`;
             }
-            
+            const isOpen = now >= roundStart && now < roundEnd;
+            const status = isOpen ? 'open' : (now < roundStart ? 'scheduled' : 'ended');
             return {
-                roundId: roundId,
-                roundNumber: currentRoundIndex + 1,
-                startTime: roundStart.toISOString(),
-                endTime: roundEnd.toISOString(),
-                joinStart: roundStart.toISOString(), // Join anytime during round
-                status: status,
-                statusLabel: statusLabel,
-                statusClass: statusClass,
-                isOpen: isOpen,
-                isActive: isActive,
-                isEnded: isEnded
+                roundId, roundNumber: roundIndex + 1, startTime: roundStart.toISOString(), endTime: roundEnd.toISOString(),
+                joinStart: roundStart.toISOString(), status,
+                statusLabel: isOpen ? '🟢 Join Now!' : (status === 'ended' ? '✅ Ended' : '⏳ Upcoming'),
+                statusClass: isOpen ? 'live' : (status === 'ended' ? 'ended' : 'soon'),
+                isOpen, isActive: isOpen, isEnded: status === 'ended',
+                roundSettings: settings,
+                prizeDistribution: pendingActive && game.pendingPrizeDistribution ? game.pendingPrizeDistribution : (game.prizeDistribution || {})
             };
         }
+
         // ========================================
         // COUNTDOWN HELPERS
         // ========================================
