@@ -591,7 +591,7 @@ app.post('/api/games/:gameId/rounds/:roundId/attempt', requireFirebaseUser, asyn
     const uid = req.authUser.uid;
     try {
         const { game, round, now } = await readAuthoritativeGameRound(gameId);
-        if (game.status !== 'active' || round.settings.enabled === false) {
+        if (game.status !== 'active' || round.settings.enabled === false || round.playModes.competition === false) {
             return res.status(403).json({ error: 'This game is not accepting competition attempts' });
         }
         if (round.roundId !== roundId) return res.status(409).json({ code: 'ROUND_CHANGED', error: 'This is not the current round' });
@@ -646,7 +646,10 @@ app.post('/api/games/:gameId/rounds/:roundId/attempt/start', requireFirebaseUser
     try { tokenHash = hashAttemptToken(req.body && req.body.attemptToken); }
     catch (_) { return res.status(401).json({ error: 'A valid attempt token is required' }); }
     try {
-        const { round, now } = await readAuthoritativeGameRound(gameId);
+        const { game, round, now } = await readAuthoritativeGameRound(gameId);
+        if (game.status !== 'active' || round.settings.enabled === false || round.playModes.competition === false) {
+            return res.status(403).json({ error: 'This game is not accepting competition attempts' });
+        }
         if (round.roundId !== roundId) return res.status(409).json({ code: 'ROUND_CHANGED', error: 'This is not the current round' });
         if (!round.isOpen || now >= round.endTimeMs) return res.status(410).json({ code: 'ROUND_ENDED', error: 'The round has ended' });
         const updated = await pool.query(
