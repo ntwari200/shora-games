@@ -300,8 +300,14 @@ function toPublicGameRoundResult(row) {
     const settlement = row.settlement_snapshot || {};
     const participants = Array.isArray(row.participants_snapshot) ? row.participants_snapshot : [];
     const payouts = Array.isArray(settlement.payouts) ? settlement.payouts : [];
+    const roundSettingsSnapshot = row.settings_snapshot?.roundSettings || {};
+    const scoreConfig = roundSettingsSnapshot.scoreConfig || {
+        schemaVersion: 1, metricKey: 'score', label: 'Score',
+        unit: 'points', valueType: 'integer', rankingDirection: 'higher_wins'
+    };
     return {
         gameId: row.game_id, roundId: row.round_id, gameName: row.game_name || '',
+        scoreConfig,
         startedAt: row.started_at, endedAt: row.ended_at, entryFee: Number(row.entry_fee),
         totalJoined: Number(row.total_joined), totalPlayed: Number(row.total_played),
         totalCollected: Number(row.total_collected), platformFee: Number(row.platform_fee),
