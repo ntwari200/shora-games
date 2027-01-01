@@ -1,12 +1,3 @@
-// API Configuration for different environments
-const getApiUrl = () => {
-    // Check if we're on Render (production)
-    if (window.location.hostname !== 'localhost' && !window.location.hostname.includes('127.0.0.1')) {
-        // Replace with your Render backend URL after deployment
-        return 'https://shora-backend.onrender.com/api';
-    }
-    // Local development
-    return 'http://localhost:5000/api';
-};
-
-const API_URL = getApiUrl();
+// API Configuration for the isolated Shora Games staging frontend.
+// This file is deployed only from staging/frontend-isolation.
+const API_URL = 'https://shora-games-staging-api.onrender.com/api';
