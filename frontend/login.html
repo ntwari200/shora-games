@@ -799,6 +799,26 @@
     // GENERAL HELPERS
     // =========================================
 
+    const SHORA_GAME_API = 'https://shora-games-staging-api.onrender.com';
+
+    async function ensurePlayerProfile(user, profileData = {}) {
+        if (!user) throw new Error('A signed-in Firebase account is required.');
+        const idToken = await user.getIdToken();
+        const response = await fetch(SHORA_GAME_API + '/api/users/profile', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + idToken
+            },
+            body: JSON.stringify(profileData)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.success || !result.profile) {
+            throw new Error(result.error || 'The player profile could not be initialized.');
+        }
+        return result.profile;
+    }
+
     function showToast(message, isError = false) {
         const toast = document.getElementById('toast');
         const icon = toast.querySelector('i');
@@ -1047,40 +1067,20 @@
 
             createdUser = credential.user;
 
-            const userData = {
-                username: username,
-                email: email,
-                phone: fullPhone,
-
-                // This is only a database display field.
-                // Firebase Auth emailVerified is authoritative.
-                verified: false,
-
-                balance: 0,
-                totalWinnings: 0,
-                gamesPlayed: 0,
-
-                createdAt: new Date().toISOString(),
-                status: 'active'
-            };
-
-            // Save to both existing database paths.
-            const saveResults = await Promise.allSettled([
-                set(ref(db, `users/${createdUser.uid}`), userData),
-                set(ref(db, `shora-games/users/${createdUser.uid}`), userData)
-            ]);
-
-            const failedSaves = saveResults.filter(
-                result => result.status === 'rejected'
-            );
+            // Create one canonical profile on the trusted backend. Its transaction
+            // grants 10,000 testing credits only when the profile does not exist.
+            const profile = await ensurePlayerProfile(createdUser, {
+                username,
+                phone: fullPhone
+            });
 
             localStorage.setItem('shora_user', JSON.stringify({
                 uid: createdUser.uid,
-                username,
-                email,
-                phone: fullPhone,
-                balance: 0,
-                verified: false
+                username: profile.username || username,
+                email: profile.email || email,
+                phone: profile.phone || fullPhone,
+                balance: Number(profile.balance || 0),
+                verified: createdUser.emailVerified
             }));
 
             // Clear registration fields.
@@ -1090,15 +1090,7 @@
             document.getElementById('reg-pass').value = '';
             document.getElementById('reg-confirm').value = '';
 
-            if (failedSaves.length > 0) {
-                console.error('Some database records could not be saved:', failedSaves);
-                showToast(
-                    'Account created, but profile saving needs attention. Opening verification.',
-                    true
-                );
-            } else {
-                showToast('Account created! Please verify your email.');
-            }
+            showToast('Account created with 10,000 testing credits. Please verify your email.');
 
             // The verification page sends the six-digit code.
             setTimeout(() => {
@@ -1281,38 +1273,10 @@
                 return;
             }
 
-            const userRef = ref(db, `users/${currentUser.uid}`);
-            const snapshot = await get(userRef);
-
-            let userData;
-
-            if (!snapshot.exists()) {
-                userData = {
-                    username: currentUser.displayName || currentUser.email.split('@')[0],
-                    email: currentUser.email,
-                    phone: currentUser.phoneNumber || 'Not provided',
-                    verified: true,
-                    balance: 0,
-                    totalWinnings: 0,
-                    gamesPlayed: 0,
-                    createdAt: new Date().toISOString(),
-                    status: 'active'
-                };
-
-                await Promise.all([
-                    set(ref(db, `users/${currentUser.uid}`), userData),
-                    set(ref(db, `shora-games/users/${currentUser.uid}`), userData)
-                ]);
-            } else {
-                userData = snapshot.val();
-
-                // Keep the legacy profile's verified field in sync.
-                // Firebase Auth remains the real authority.
-                await Promise.allSettled([
-                    set(ref(db, `users/${currentUser.uid}/verified`), true),
-                    set(ref(db, `shora-games/users/${currentUser.uid}/verified`), true)
-                ]);
-            }
+            const userData = await ensurePlayerProfile(currentUser, {
+                username: currentUser.displayName || currentUser.email.split('@')[0],
+                phone: currentUser.phoneNumber || ''
+            });
 
             localStorage.setItem('shora_user', JSON.stringify({
                 uid: currentUser.uid,
