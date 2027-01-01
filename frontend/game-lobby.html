@@ -759,21 +759,29 @@
 
         async function loadUserData(uid) {
             try {
-                const userRef = ref(db, `users/${uid}`);
-                const snapshot = await get(userRef);
-                if (snapshot.exists()) {
-                    const data = snapshot.val();
-                    userData = {
-                        balance: data.balance || 0,
-                        username: data.username || 'Player',
-                        email: data.email || '',
-                        phone: data.phone || ''
-                    };
+                if (!currentUser || currentUser.uid !== uid) throw new Error('Player session is unavailable');
+                const idToken = await currentUser.getIdToken();
+                const response = await fetch(GAME_ROUND_API_BASE + '/users/profile', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + idToken, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || !result.success || !result.profile) {
+                    throw new Error(result.error || 'Player profile could not be loaded');
                 }
+                const data = result.profile;
+                userData = {
+                    balance: Number(data.balance || 0),
+                    username: data.username || 'Player',
+                    email: data.email || '',
+                    phone: data.phone || ''
+                };
                 document.getElementById('navUsername').textContent = userData.username;
                 document.getElementById('balanceDisplay').textContent = userData.balance.toLocaleString();
             } catch (error) {
-                console.error('Error loading user data:', error);
+                console.error('Error loading player profile through backend:', error);
+                showToast('Your player profile could not be loaded. Please refresh or sign in again.', 'error');
             }
         }
 
@@ -781,20 +789,33 @@
         // LOAD GAMES
         // ========================================
 
-        function loadGames() {
-            // Keep one live Firebase subscription and one server-clock poller.
-            if (gamesListenerUnsubscribe) return;
-            startAuthoritativeRoundRefresh();
+        let gameCatalogRefreshTimer = null;
 
-            const gamesRef = ref(db, 'games');
-            gamesListenerUnsubscribe = onValue(gamesRef, (snapshot) => {
-                latestGamesSnapshot = snapshot.val() || {};
-                refreshAuthoritativeRounds(latestGamesSnapshot);
-            }, (error) => {
-                console.error('Live game updates failed:', error);
-                showToast('Unable to receive live game updates. Please refresh.', 'error');
-                gamesListenerUnsubscribe = null;
-            });
+        async function refreshPublicGameCatalog() {
+            try {
+                const response = await fetch(GAME_ROUND_API_BASE + '/games/catalog', {
+                    method: 'GET', cache: 'no-store', headers: { 'Accept': 'application/json' }
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || !result.success || !Array.isArray(result.games)) {
+                    throw new Error(result.error || 'Public game catalogue could not be loaded');
+                }
+                latestGamesSnapshot = Object.fromEntries(result.games.map(game => [game.id, game]));
+                await refreshAuthoritativeRounds(latestGamesSnapshot);
+            } catch (error) {
+                console.error('Public game catalogue refresh failed:', error);
+                if (!Object.keys(latestGamesSnapshot || {}).length) {
+                    showToast('Unable to load games right now. Please refresh.', 'error');
+                }
+            }
+        }
+
+        function loadGames() {
+            // Player clients use the safe Game API catalogue, never protected Firebase /games reads.
+            if (gameCatalogRefreshTimer) return;
+            startAuthoritativeRoundRefresh();
+            refreshPublicGameCatalog();
+            gameCatalogRefreshTimer = setInterval(refreshPublicGameCatalog, 15000);
         }
 
         // ========================================
@@ -857,26 +878,39 @@
         function watchCurrentRoundPlayers(gameId, roundId) {
             const key = gameId + '/' + roundId;
             const existing = roundPlayerSubscriptions[gameId];
-
-            // Keep one listener per game's current round. Detach the old round
-            // listener when the round changes so old participation cannot leak in.
             if (existing?.roundId === roundId) return;
             if (existing?.unsubscribe) existing.unsubscribe();
 
             roundPlayerCounts[key] = 0;
-            const playersRef = ref(db, 'rounds/' + gameId + '/' + roundId + '/players');
-            const unsubscribe = onValue(playersRef, (snapshot) => {
-                if (roundPlayerSubscriptions[gameId]?.roundId !== roundId) return;
-                const players = snapshot.val() || {};
-                roundPlayerRecords[key] = players;
-                roundPlayerCounts[key] = Object.keys(players).length;
-                if (currentUser) userJoinedRounds[roundId] = Boolean(players[currentUser.uid]);
-                processGames(latestGamesSnapshot);
-            }, (error) => {
-                console.error('Unable to read players for ' + key + ':', error);
-            });
-
-            roundPlayerSubscriptions[gameId] = { roundId, unsubscribe };
+            roundPlayerRecords[key] = {};
+            const subscription = { roundId, unsubscribe: () => clearInterval(timer) };
+            const refresh = async () => {
+                try {
+                    if (!currentUser || roundPlayerSubscriptions[gameId] !== subscription) return;
+                    const idToken = await currentUser.getIdToken();
+                    const response = await fetch(
+                        GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) +
+                        '/rounds/' + encodeURIComponent(roundId) + '/players/summary',
+                        { method: 'GET', cache: 'no-store', headers: { 'Authorization': 'Bearer ' + idToken, 'Accept': 'application/json' } }
+                    );
+                    const result = await response.json().catch(() => ({}));
+                    if (!response.ok || result.roundId !== roundId) {
+                        if (response.status !== 409) throw new Error(result.error || 'Round participation lookup failed');
+                        return;
+                    }
+                    if (roundPlayerSubscriptions[gameId] !== subscription) return;
+                    roundPlayerCounts[key] = Number(result.playerCount || 0);
+                    roundPlayerRecords[key] = result.player && currentUser
+                        ? { [currentUser.uid]: result.player } : {};
+                    userJoinedRounds[roundId] = result.joined === true;
+                    processGames(latestGamesSnapshot);
+                } catch (error) {
+                    console.error('Unable to refresh round participation for ' + key + ':', error);
+                }
+            };
+            const timer = setInterval(refresh, 5000);
+            roundPlayerSubscriptions[gameId] = subscription;
+            refresh();
         }
 
         // ========================================
@@ -1561,9 +1595,7 @@
                 sessionStorage.removeItem(gameKey + 'Complete');
                 sessionStorage.removeItem(gameKey + 'Cheated');
                 sessionStorage.removeItem(gameKey + 'TimerExpired');
-                try {
-                    await update(ref(db, 'users/' + currentUser.uid), { hasStartedGame: true, currentGameId: gameId });
-                } catch (error) { console.error('Error setting hasStartedGame:', error); }
+                // The backend's one-time attempt record is authoritative; no client write to protected /users.
 
                 const wrapperUrl = getGameWrapperUrl(game);
                 const gameUrl = wrapperUrl + '?game=' + encodeURIComponent(gameId) + '&user=' +
