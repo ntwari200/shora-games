@@ -40,6 +40,10 @@ function calculateRoundSettlement(input) {
 
     const entryFee = integer(input.entryFee, 'entryFee');
     const platformFeePercent = Number(input.platformFeePercent);
+    const rankingDirection = String(input.rankingDirection || 'higher_wins');
+    if (!['higher_wins', 'lower_wins'].includes(rankingDirection)) {
+        throw new TypeError('rankingDirection must be higher_wins or lower_wins');
+    }
     if (!Number.isFinite(platformFeePercent) || platformFeePercent < 0 || platformFeePercent > 100) {
         throw new TypeError('platformFeePercent must be between 0 and 100');
     }
@@ -91,7 +95,9 @@ function calculateRoundSettlement(input) {
         ? dynamicDistribution(validPlayers.length)
         : (FIXED_DISTRIBUTIONS[model] || dynamicDistribution(validPlayers.length));
 
-    const ranked = validPlayers.slice().sort((a, b) => b.score - a.score || a.uid.localeCompare(b.uid));
+    const ranked = validPlayers.slice().sort((a, b) => (
+        rankingDirection === 'lower_wins' ? a.score - b.score : b.score - a.score
+    ) || a.uid.localeCompare(b.uid));
     const groups = [];
     for (const player of ranked) {
         const last = groups[groups.length - 1];
@@ -179,6 +185,7 @@ function calculateRoundSettlement(input) {
         platformFee,
         prizePool,
         distributionModel: model,
+        rankingDirection,
         configuredPrizeShares: shares,
         tieRule: 'shared-prize',
         participationBonusEnabled: bonusEnabled,
