@@ -245,6 +245,68 @@ async function readAuthoritativeGameRound(gameId) {
     return { game, round, now };
 }
 
+
+// Public game catalogue: expose only fields required to discover and launch games.
+// Player clients must not read the protected Firebase /games collection directly.
+app.get('/api/games/catalog', async (req, res) => {
+    if (!firebaseDb) return res.status(503).json({ success: false, error: 'Game catalogue is unavailable' });
+    try {
+        const snapshot = await firebaseDb.ref('games').once('value');
+        const source = snapshot.val() || {};
+        const games = Object.entries(source)
+            .filter(([id, game]) => id && game && typeof game === 'object' && !Array.isArray(game))
+            .map(([id, game]) => ({
+                id,
+                name: String(game.name || 'Unnamed Game').slice(0, 100),
+                category: String(game.category || 'Arcade').slice(0, 60),
+                description: String(game.description || '').slice(0, 500),
+                image: typeof game.image === 'string' ? game.image : '',
+                url: typeof game.url === 'string' ? game.url : '',
+                status: ['active', 'inactive', 'maintenance'].includes(game.status)
+                    ? game.status : (game.isActive === true ? 'active' : 'inactive'),
+                isActive: game.isActive === true,
+                locked: game.locked === true,
+                createdAt: game.createdAt || null,
+                updatedAt: game.updatedAt || null
+            }));
+        res.setHeader('Cache-Control', 'public, max-age=5, stale-while-revalidate=10');
+        return res.json({ success: true, games, count: games.length, updatedAt: new Date().toISOString() });
+    } catch (error) {
+        console.error('Unable to load public game catalogue:', error);
+        return res.status(503).json({ success: false, error: 'Unable to load games right now' });
+    }
+});
+
+// Return aggregate round occupancy and only the authenticated player's own record.
+// Never expose other players' UIDs, usernames, scores, or attempt metadata to the lobby.
+app.get('/api/games/:gameId/rounds/:roundId/players/summary', requireFirebaseUser, async (req, res) => {
+    try {
+        const { gameId, roundId } = req.params;
+        const { round } = await readAuthoritativeGameRound(gameId);
+        if (round.roundId !== roundId) {
+            return res.status(409).json({ code: 'ROUND_CHANGED', error: 'This is no longer the current round' });
+        }
+        const playersSnapshot = await firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players').once('value');
+        const players = playersSnapshot.val() || {};
+        const ownRecord = players[req.authUser.uid] || null;
+        return res.json({
+            gameId,
+            roundId,
+            playerCount: Object.keys(players).length,
+            joined: Boolean(ownRecord),
+            player: ownRecord ? {
+                hasPlayed: ownRecord.hasPlayed === true,
+                attemptClaimed: ownRecord.attemptClaimed === true,
+                attemptStartedAt: ownRecord.attemptStartedAt || null
+            } : null
+        });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+        console.error('Unable to load round player summary:', error);
+        return res.status(503).json({ error: 'Round participation is temporarily unavailable' });
+    }
+});
+
 // Reserve capacity in Neon, then debit the shared testing wallet with a Firebase
 // transaction that records an idempotency receipt in the same atomic user update.
 app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (req, res) => {
