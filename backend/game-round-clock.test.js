@@ -127,3 +127,36 @@ test('preserves the in-progress legacy round only until its end at rollout cutov
     assert.equal(activeLegacy.roundId, 'round_9');
     assert.equal(nextCanonical.roundId, 'round_flappybird_1798676100000');
 });
+
+test('resolves current and pending score configuration at the same round boundary', () => {
+    const game = {
+        roundSettings: { duration: 15 },
+        scoreConfig: {
+            metricKey: 'coins', label: 'Coins', unit: 'coins',
+            valueType: 'integer', rankingDirection: 'higher_wins'
+        },
+        pendingRoundSettings: {
+            duration: 15, effectiveAt: '2026-12-31T10:15:00.000Z'
+        },
+        pendingScoreConfig: {
+            metricKey: 'completion_time', label: 'Completion Time', unit: 'seconds',
+            valueType: 'integer', rankingDirection: 'lower_wins',
+            effectiveAt: '2026-12-31T10:15:00.000Z'
+        },
+        playModes: { demo: true, competition: false }
+    };
+
+    const before = resolveGameRound({
+        gameId: 'timetrial', game, now: Date.parse('2026-12-31T10:14:59.999Z')
+    });
+    const after = resolveGameRound({
+        gameId: 'timetrial', game, now: Date.parse('2026-12-31T10:15:00.000Z')
+    });
+
+    assert.equal(before.scoreConfig.metricKey, 'coins');
+    assert.equal(before.scoreConfig.rankingDirection, 'higher_wins');
+    assert.equal(after.scoreConfig.metricKey, 'completion_time');
+    assert.equal(after.scoreConfig.rankingDirection, 'lower_wins');
+    assert.equal(after.playModes.demo, true);
+    assert.equal(after.playModes.competition, false);
+});
