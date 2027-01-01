@@ -192,7 +192,7 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
     let joinRow;
     try {
         const { game, round, now } = await readAuthoritativeGameRound(gameId);
-        if (game.status !== 'active' || round.settings.enabled === false) return res.status(403).json({ error: 'This game is not accepting competition joins' });
+        if (game.status !== 'active' || round.settings.enabled === false || round.playModes.competition === false) return res.status(403).json({ error: 'This game is not accepting competition joins' });
         if (round.roundId !== roundId) return res.status(409).json({ code: 'ROUND_CHANGED', error: 'This is not the current round' });
         if (!round.isOpen || now >= round.endTimeMs) return res.status(410).json({ code: 'ROUND_ENDED', error: 'The round has ended' });
         const entryFee = Number(round.settings.entryFee ?? 100);
@@ -227,7 +227,7 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)
                  RETURNING *`,
                 [gameId, roundId, uid, entryFee, String(game.name || ''), round.startTime, round.endTime,
-                    JSON.stringify(round.settings || {}), JSON.stringify(round.prizeDistribution || {})]
+                    JSON.stringify({ ...(round.settings || {}), scoreConfig: round.scoreConfig, playModes: round.playModes }), JSON.stringify(round.prizeDistribution || {})]
             );
             joinRow = inserted.rows[0];
         }
@@ -443,6 +443,7 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
                 entryFee: Number(first.entry_fee),
                 platformFeePercent: Number(prizeSettings.platformFee ?? 10),
                 distributionModel: prizeSettings.distributionModel || 'dynamic',
+                rankingDirection: first.settings_snapshot?.scoreConfig?.rankingDirection || 'higher_wins',
                 participationBonus: prizeSettings.participationBonus === true,
                 participationBonusCap: 50,
                 participants
