@@ -82,6 +82,15 @@ function resolveGameRound({ gameId, game, now = Date.now(), legacyIdCutoverAt = 
                 ? game.pendingPrizeDistribution
                 : (game.prizeDistribution || {}))
         }),
+        scoreConfig: Object.freeze({
+            ...(pendingActive && game.pendingScoreConfig
+                ? game.pendingScoreConfig
+                : (game.scoreConfig || {
+                    schemaVersion: 1, metricKey: 'score', label: 'Score',
+                    unit: 'points', valueType: 'integer', rankingDirection: 'higher_wins'
+                }))
+        }),
+        playModes: Object.freeze({ demo: game.playModes?.demo !== false, competition: game.playModes?.competition !== false }),
         settingsSource: pendingActive ? 'pending' : 'current'
     });
 }
