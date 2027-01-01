@@ -12,6 +12,7 @@ var playend = false, playdata = [];
 var wxData;
 var shoraAttemptStarted = false;
 var shoraGameOverReported = false;
+var isShoraDemo = false;
 
 // Report game lifecycle events to the same-origin Shora wrapper.
 var sendShoraGameEvent = function(type){
@@ -273,6 +274,7 @@ var anim = function(){
 
 var jump = function(){
 	if(death){
+		if(shoraAttemptStarted && shoraGameOverReported && !isShoraDemo) return;
 		dist = 0;
 		birdY = (height - 112) / 2;
 		birdF = 0;
@@ -296,6 +298,29 @@ var jump = function(){
 	}
 	birdV = 6;
 }
+
+// Accept only wrapper lifecycle commands from the same-origin parent.
+window.addEventListener('message', function(event){
+	if(event.origin !== window.location.origin || event.source !== window.parent) return;
+	var data = event.data;
+	if(!data || typeof data !== 'object') return;
+	if(data.type === 'init'){
+		isShoraDemo = data.isDemo === true;
+		return;
+	}
+	if(data.type === 'roundTimeout'){
+		if(isShoraDemo || !shoraAttemptStarted || shoraGameOverReported) return;
+		if(animation) clearInterval(animation);
+		death = 1;
+		reportShoraGameOver();
+		drawCanvas();
+		return;
+	}
+	if(data.type === 'restart'){
+		// The wrapper exposes replay only in Demo. Competition replay is blocked there.
+		if(isShoraDemo && death) jump();
+	}
+});
 
 window.onload = function(){
     //document.addEventListener("touchend", function(e) { e.preventDefault(); }, false);
