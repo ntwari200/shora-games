@@ -140,3 +140,35 @@ test('platform fee and prize amounts use integer credits and preserve the pool i
   assert.equal(result.prizePool, 273);
   assert.ok(result.totalCredited + result.platformFee <= result.totalCollected);
 });
+
+test('lower-score games rank the smallest score first and use that order for prizes', () => {
+  const result = calculateRoundSettlement({
+    entryFee: 100, platformFeePercent: 0, distributionModel: 'top3',
+    participationBonus: false, rankingDirection: 'lower_wins',
+    participants: [
+      { uid: 'slow', hasPlayed: true, score: 90 },
+      { uid: 'fast', hasPlayed: true, score: 12 },
+      { uid: 'middle', hasPlayed: true, score: 40 }
+    ]
+  });
+  assert.equal(result.rankingDirection, 'lower_wins');
+  assert.equal(result.payouts.find(p => p.uid === 'fast').rank, 1);
+  assert.equal(result.payouts.find(p => p.uid === 'middle').rank, 2);
+  assert.equal(result.payouts.find(p => p.uid === 'slow').rank, 3);
+});
+
+test('higher-score ranking remains the default for legacy games', () => {
+  const result = calculateRoundSettlement({
+    entryFee: 100, platformFeePercent: 0, distributionModel: 'winner',
+    participationBonus: false, participants: players.slice(0, 2)
+  });
+  assert.equal(result.rankingDirection, 'higher_wins');
+  assert.equal(result.payouts.find(p => p.uid === 'a').rank, 1);
+});
+
+test('rejects unsupported ranking directions', () => {
+  assert.throws(() => calculateRoundSettlement({
+    entryFee: 1, platformFeePercent: 0, rankingDirection: 'random',
+    participants: [{ uid: 'a', hasPlayed: true, score: 1 }, { uid: 'b', hasPlayed: true, score: 0 }]
+  }), /rankingDirection/);
+});
