@@ -819,6 +819,37 @@
         return result.profile;
     }
 
+    // Existing signed-in staging accounts are repaired on this page as well.
+    // Registration suppresses this listener while supplying its full profile data.
+    let registrationInProgress = false;
+    onAuthStateChanged(auth, async user => {
+        if (!user || registrationInProgress) return;
+        try {
+            let cached = {};
+            try {
+                cached = JSON.parse(localStorage.getItem('shora_user') || '{}') || {};
+            } catch (_) {}
+
+            const profile = await ensurePlayerProfile(user, {
+                username: cached.username || user.displayName || user.email.split('@')[0],
+                phone: cached.phone || user.phoneNumber || ''
+            });
+
+            localStorage.setItem('shora_user', JSON.stringify({
+                ...cached,
+                uid: user.uid,
+                username: profile.username || cached.username || '',
+                email: profile.email || user.email,
+                phone: profile.phone || cached.phone || '',
+                balance: Number(profile.balance || 0),
+                verified: user.emailVerified
+            }));
+            console.info('Staging player profile confirmed.');
+        } catch (error) {
+            console.error('Staging player profile initialization failed:', error);
+        }
+    });
+
     function showToast(message, isError = false) {
         const toast = document.getElementById('toast');
         const icon = toast.querySelector('i');
@@ -1056,6 +1087,7 @@
         showLoading(true);
 
         let createdUser = null;
+        registrationInProgress = true;
 
         try {
             // Create Firebase Authentication account.
@@ -1105,7 +1137,9 @@
             if (createdUser) {
                 localStorage.setItem('shora_user', JSON.stringify({
                     uid: createdUser.uid,
+                    username,
                     email: createdUser.email,
+                    phone: fullPhone,
                     verified: false
                 }));
 
@@ -1124,6 +1158,7 @@
             showToast(friendlyAuthError(error), true);
 
         } finally {
+            registrationInProgress = false;
             setLoading('btn-register', false);
             showLoading(false);
         }
