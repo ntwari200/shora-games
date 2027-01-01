@@ -46,14 +46,23 @@ console.log('Firebase Admin connected successfully');
 
 const app = express();
 
+const productionOrigins = process.env.SERVICE_ENVIRONMENT === 'staging' ? [] : [
+    'https://shoragames.org',
+    'https://www.shoragames.org',
+    'https://shora-frontend.onrender.com'
+];
+const allowedOrigins = new Set([
+    ...productionOrigins,
+    'http://localhost:3000',
+    'http://127.0.0.1:5500',
+    ...(process.env.EMAIL_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean)
+]);
+
 app.use(cors({
-    origin: [
-        'https://shoragames.org',
-        'https://www.shoragames.org',
-        'https://shora-frontend.onrender.com',
-        'http://localhost:3000',
-        'http://127.0.0.1:5500'
-    ],
+    origin(origin, callback) {
+        if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+        return callback(new Error('Origin not allowed by CORS'));
+    },
     methods: ['GET', 'POST', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization']
 }));
@@ -284,6 +293,7 @@ app.get('/api/health', async (req, res) => {
         return res.json({
             status: 'ok',
             message: 'Shora Email Service running',
+            environment: process.env.SERVICE_ENVIRONMENT || 'production',
             database: 'connected'
         });
 
