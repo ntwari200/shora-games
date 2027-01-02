@@ -951,7 +951,9 @@
                     ? 'shoraAttemptTerminal:' + id + ':' + currentRound.roundId + ':' + (currentUser?.uid || '')
                     : '';
                 const clientAttemptTerminal = terminalAttemptKey ? localStorage.getItem(terminalAttemptKey) === '1' : false;
+                const terminalAttemptStatuses = ['completed', 'unfinished_zero', 'expired'];
                 const userHasPlayed = Boolean(clientAttemptTerminal || currentRoundPlayerRecord?.hasPlayed === true ||
+                    terminalAttemptStatuses.includes(String(currentRoundPlayerRecord?.attemptStatus || '').toLowerCase()) ||
                     ((currentRoundPlayerRecord?.attemptStartedAt || currentRoundPlayerRecord?.attemptClaimed === true) && !resumableAttemptToken));
                 
                 games.push({
@@ -1531,6 +1533,11 @@
             const round = game.currentRound;
             const roundId = round?.roundId;
             if (!roundId) { showToast('No active round found', 'error'); return; }
+            if (game.userHasPlayed) {
+                showToast('Your one competition attempt for this round has already been used.', 'warning');
+                processGames(latestGamesSnapshot);
+                return;
+            }
             // The browser terminal marker closes the lobby action immediately after Game Over,
             // even while the server score request or round-player snapshot is still refreshing.
             const terminalKey = 'shoraAttemptTerminal:' + gameId + ':' + roundId + ':' + currentUser.uid;
