@@ -947,7 +947,11 @@
                     ? 'shoraAttemptToken:' + id + ':' + currentRound.roundId
                     : '';
                 const resumableAttemptToken = attemptStorageKey ? localStorage.getItem(attemptStorageKey) : null;
-                const userHasPlayed = Boolean(currentRoundPlayerRecord?.hasPlayed === true ||
+                const terminalAttemptKey = currentRound?.roundId
+                    ? 'shoraAttemptTerminal:' + id + ':' + currentRound.roundId + ':' + (currentUser?.uid || '')
+                    : '';
+                const clientAttemptTerminal = terminalAttemptKey ? localStorage.getItem(terminalAttemptKey) === '1' : false;
+                const userHasPlayed = Boolean(clientAttemptTerminal || currentRoundPlayerRecord?.hasPlayed === true ||
                     ((currentRoundPlayerRecord?.attemptStartedAt || currentRoundPlayerRecord?.attemptClaimed === true) && !resumableAttemptToken));
                 
                 games.push({
