@@ -366,11 +366,11 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
             }
             const inserted = await client.query(
                 `INSERT INTO game_round_joins
-                    (game_id, round_id, user_id, entry_fee, game_name, round_started_at, round_end_at, settings_snapshot, prize_distribution_snapshot)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)
+                    (game_id, round_id, user_id, entry_fee, game_name, round_started_at, round_end_at, settings_snapshot, prize_distribution_snapshot, round_number)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10)
                  RETURNING *`,
                 [gameId, roundId, uid, entryFee, String(game.name || ''), round.startTime, round.endTime,
-                    JSON.stringify({ ...(round.settings || {}), scoreConfig: game.scoreConfig || {}, integrationConfig: game.integrationConfig || { recoveryGraceSeconds: 120, attemptsPerRound: 1 } }), JSON.stringify(round.prizeDistribution || {})]
+                    JSON.stringify({ ...(round.settings || {}), scoreConfig: game.scoreConfig || {}, integrationConfig: game.integrationConfig || { recoveryGraceSeconds: 120, attemptsPerRound: 1 } }), JSON.stringify(round.prizeDistribution || {}), round.roundNumber]
             );
             joinRow = inserted.rows[0];
         }
@@ -556,7 +556,7 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
             }
         }
         const due = await client.query(
-            `SELECT game_id, round_id, MIN(round_end_at) AS round_end_at
+            `SELECT game_id, round_id, MIN(round_end_at) AS round_end_at, MIN(round_number) AS round_number
              FROM game_round_joins
              WHERE round_end_at IS NOT NULL AND round_end_at <= $1 AND status IN ('reserved', 'charged', 'joined')
              GROUP BY game_id, round_id
@@ -571,7 +571,7 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
             if (existingResult.rows.length) { await client.query('COMMIT'); continue; }
             const joinsResult = await client.query(
                 `SELECT id, game_id, round_id, user_id, username, entry_fee, game_name, round_started_at, round_end_at,
-                        settings_snapshot, prize_distribution_snapshot, status
+                        settings_snapshot, prize_distribution_snapshot, status, round_number
                  FROM game_round_joins WHERE game_id = $1 AND round_id = $2 ORDER BY user_id FOR UPDATE`,
                 [dueRound.game_id, dueRound.round_id]
             );
@@ -678,8 +678,22 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
                     >= (SELECT ended_at FROM game_round_results WHERE game_id = game_latest_round_results.game_id AND round_id = game_latest_round_results.round_id)`,
                 [dueRound.game_id, dueRound.round_id]
             );
+            const playedCount = participants.filter(player => player.hasPlayed === true).length;
+            const roundSettings = first.settings_snapshot || {};
+            const configuredBreak = Number(roundSettings.breakDuration);
+            const configuredRefundBreak = Number(roundSettings.refundBreak);
+            const breakSeconds = playedCount === 0 ? 0 : playedCount === 1
+                ? (Number.isInteger(configuredRefundBreak) ? Math.max(2, Math.min(15, configuredRefundBreak)) : 5)
+                : (Number.isInteger(configuredBreak) ? Math.max(3, Math.min(30, configuredBreak)) : 10);
+            const nextStartMs = new Date(first.round_end_at).getTime() + breakSeconds * 1000;
+            const currentRoundNumber = Number(first.round_number || dueRound.round_number || 1);
+            await client.query(
+                'UPDATE game_round_clock_state SET schedule_anchor_at = $2, next_round_number = $3, break_until = CASE WHEN $4 > 0 THEN $2 ELSE NULL END, previous_round_id = $5, previous_round_number = $6, previous_round_start_at = $7, previous_round_end_at = $8, updated_at = NOW() WHERE game_id = $1',
+                [dueRound.game_id, new Date(nextStartMs).toISOString(), currentRoundNumber + 1, breakSeconds,
+                    dueRound.round_id, currentRoundNumber, first.round_started_at, first.round_end_at]
+            );
             await client.query('COMMIT');
-            finalized.push({ gameId: dueRound.game_id, roundId: dueRound.round_id, outcome: settlement.outcome, joined: settlement.totalJoined, played: settlement.totalPlayed });
+            finalized.push({ gameId: dueRound.game_id, roundId: dueRound.round_id, outcome: settlement.outcome, joined: settlement.totalJoined, played: settlement.totalPlayed, breakSeconds });
         }
         // Apply pending prize/refund/bonus entries. Firebase balance and its
         // idempotency receipt are changed in one transaction, so retries cannot double-credit.
