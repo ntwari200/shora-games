@@ -150,3 +150,13 @@ test('preserves the active legacy round, then anchors continuous rounds at cutov
     assert.equal(next.roundNumber, 2);
     assert.equal(next.startTime, '2026-12-31T00:30:00.000Z');
 });
+
+test('clamps durations above the admin maximum to sixty minutes', () => {
+    const tooLong = resolveGameRound({
+        gameId: 'g1', game: { roundSettings: { duration: 120 } },
+        now: Date.parse('2026-12-31T00:02:00.000Z')
+    });
+
+    assert.equal(tooLong.settings.duration, 120);
+    assert.equal(Date.parse(tooLong.endTime) - Date.parse(tooLong.startTime), 60 * 60 * 1000);
+});
