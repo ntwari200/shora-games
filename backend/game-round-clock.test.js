@@ -157,6 +157,6 @@ test('clamps durations above the admin maximum to sixty minutes', () => {
         now: Date.parse('2026-12-31T00:02:00.000Z')
     });
 
-    assert.equal(tooLong.settings.duration, 120);
+    assert.equal(tooLong.settings.duration, 60);
     assert.equal(Date.parse(tooLong.endTime) - Date.parse(tooLong.startTime), 60 * 60 * 1000);
 });
