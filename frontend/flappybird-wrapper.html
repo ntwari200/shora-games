@@ -443,9 +443,13 @@
             if (params.demo) {
                 modeBadge.textContent = 'DEMO MODE · NO SCORE SAVING';
                 document.getElementById('timerLabel').textContent = 'Practice timer:';
+                const restartControl = document.querySelector('.btn-restart');
+                if (restartControl) restartControl.style.display = '';
             } else {
-                modeBadge.textContent = 'COMPETITION MODE';
+                modeBadge.textContent = 'COMPETITION MODE · ONE ATTEMPT';
                 modeBadge.classList.add('competition');
+                const restartControl = document.querySelector('.btn-restart');
+                if (restartControl) restartControl.style.display = 'none';
                 if (!isCompetitionReady) {
                     document.getElementById('gameStatusText').textContent = 'Round details unavailable';
                     showToast('Competition round details are missing. Scores cannot be saved.', 'error');
