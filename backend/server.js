@@ -510,6 +510,32 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
     const client = await pool.connect();
     const finalized = [];
     try {
+        // Detect vanished clients without trusting browser unload events. A stale
+        // started attempt receives one bounded recovery window; the round deadline
+        // remains the hard upper bound and repeated scans never extend the window.
+        const interrupted = await client.query(
+            `UPDATE game_round_attempts
+             SET status = 'interrupted',
+                 interrupted_at = COALESCE(interrupted_at, NOW()),
+                 recovery_deadline_at = LEAST(round_end_at, COALESCE(recovery_deadline_at, NOW() + INTERVAL '2 minutes'))
+             WHERE status = 'claimed'
+               AND started_at IS NOT NULL
+               AND round_end_at > NOW()
+               AND last_heartbeat_at IS NOT NULL
+               AND last_heartbeat_at < NOW() - INTERVAL '30 seconds'
+             RETURNING id, game_id, round_id, user_id, recovery_deadline_at`
+        );
+        for (const attempt of interrupted.rows) {
+            try {
+                await firebaseDb.ref('rounds/' + attempt.game_id + '/' + attempt.round_id + '/players/' + attempt.user_id).update({
+                    attemptStatus: 'interrupted',
+                    interruptedAt: new Date().toISOString(),
+                    recoveryDeadlineAt: attempt.recovery_deadline_at
+                });
+            } catch (markerError) {
+                console.error('Could not mirror interrupted attempt status:', markerError);
+            }
+        }
         const due = await client.query(
             `SELECT game_id, round_id, MIN(round_end_at) AS round_end_at
              FROM game_round_joins
