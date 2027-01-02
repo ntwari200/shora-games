@@ -938,8 +938,9 @@
                 const currentRoundPlayerRecord = currentUser && currentRound?.roundId
                     ? roundPlayerRecords[id + '/' + currentRound.roundId]?.[currentUser.uid]
                     : null;
-                const userHasJoined = Boolean(currentRoundPlayerRecord) ||
+                const userHasJoined = currentRoundPlayerRecord?.joinStatus === 'joined' ||
                     Boolean(currentUser && currentRound?.roundId && userJoinedRounds[currentRound.roundId] === true);
+                const userJoinPending = currentRoundPlayerRecord?.joinStatus === 'joining';
                 const attemptStorageKey = currentRound?.roundId
                     ? 'shoraAttemptToken:' + id + ':' + currentRound.roundId
                     : '';
@@ -983,6 +984,7 @@
                     
                     currentRound: currentRound,
                     userHasJoined: userHasJoined,
+                    userJoinPending: userJoinPending,
                     userHasPlayed: userHasPlayed,
                     
                     // Historical totals remain on the game; currentPlayers is derived
@@ -1198,7 +1200,9 @@
                 const prizePool = currentPlayers * entryFee;
                 
                 const isLocked = game.locked || false;
-                const userHasJoined = game.userHasJoined || false;
+                const userHasJoined = game.userHasJoined === true;
+                const userJoinPending = game.userJoinPending === true;
+                const userHasPlayed = game.userHasPlayed === true;
                 const isFull = currentPlayers >= maxPlayers;
                 
                 // Calculate prize distribution
@@ -1314,6 +1318,12 @@
                     buttonsHtml += `
                         <button class="btn btn-card-blocked" disabled>
                             <i class="fas fa-clock"></i> Round Ended · Next Round
+                        </button>
+                    `;
+                } else if (userJoinPending) {
+                    buttonsHtml += `
+                        <button class="btn btn-card-join" onclick="joinRound('${game.id}')">
+                            <i class="fas fa-rotate"></i> Complete Join
                         </button>
                     `;
                 } else if (userHasJoined && userHasPlayed) {

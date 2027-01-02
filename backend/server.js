@@ -332,8 +332,9 @@ app.get('/api/games/:gameId/rounds/:roundId/players/summary', requireFirebaseUse
             gameId,
             roundId,
             playerCount: Object.keys(players).length,
-            joined: Boolean(ownRecord),
+            joined: ownRecord?.joinStatus === 'joined',
             player: ownRecord ? {
+                joinStatus: ownRecord.joinStatus || 'joined',
                 hasPlayed: ownRecord.hasPlayed === true,
                 attemptClaimed: ownRecord.attemptClaimed === true,
                 attemptStartedAt: ownRecord.attemptStartedAt || null,
@@ -446,6 +447,12 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
                 return res.status(402).json({ code: 'INSUFFICIENT_BALANCE', error: 'Insufficient testing credits' });
             }
             if (walletDecision?.status === 'receipt-conflict') return res.status(409).json({ error: 'Wallet join receipt conflicts with this reservation. Contact support.' });
+            console.error('Game join wallet receipt not confirmed:', {
+                gameId, roundId, joinId: String(joinRow.id),
+                decision: walletDecision?.status || 'none',
+                transactionCommitted: walletTransaction.committed === true,
+                receiptFound: Boolean(walletReceipt)
+            });
             return res.status(503).json({ error: 'Wallet receipt could not be confirmed. Retry safely.' });
         }
         await pool.query("UPDATE game_round_joins SET status = 'charged', charged_at = COALESCE(charged_at, NOW()) WHERE id = $1 AND status <> 'joined'", [joinRow.id]);
@@ -455,7 +462,7 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
     } catch (error) {
         if (client) { try { await client.query('ROLLBACK'); } catch (_) {} client.release(); }
         if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-        console.error('Unable to join game round:', error);
+        console.error('Unable to join game round:', { gameId, roundId, name: error?.name || 'Error', code: error?.code || null, message: error?.message || String(error) });
         return res.status(503).json({ error: 'Unable to complete the round join. Retry safely; duplicate charging is prevented.' });
     }
 });
