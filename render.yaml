@@ -1,0 +1,16 @@
+services:
+  - type: worker
+    name: shora-game-round-worker
+    runtime: node
+    region: oregon
+    plan: starter
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: node game-round-worker.js
+    envVars:
+      - key: GAME_ROUND_API_URL
+        value: https://shora-games-api.onrender.com
+      - key: GAME_ROUND_WORKER_SECRET
+        sync: false
+      - key: GAME_ROUND_WORKER_POLL_MS
+        value: "1000"
