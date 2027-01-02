@@ -364,7 +364,7 @@
         <!-- Flappy Bird Iframe -->
         <iframe 
             id="gameIframe"
-            src="games/flappybird/index.html"
+            src="about:blank"
             allowfullscreen
             sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups"
             loading="eager"
@@ -419,11 +419,24 @@
                 game: params.get('game'),
                 roundId: params.get('roundId'),
                 roundEnd: params.get('roundEnd'),
-                serverTime: params.get('serverTime')
+                serverTime: params.get('serverTime'),
+                gameUrl: params.get('gameUrl') || ''
             };
         }
 
         const params = getUrlParams();
+        let gameFrameOrigin = window.location.origin;
+
+        function resolveGameFrameUrl() {
+            const candidate = params.gameUrl || 'games/flappybird/index.html';
+            const parsed = new URL(candidate, window.location.href);
+            if (!['https:', 'http:'].includes(parsed.protocol) ||
+                (window.location.protocol === 'https:' && parsed.protocol !== 'https:')) {
+                throw new Error('The configured game URL must use a secure HTTP(S) address.');
+            }
+            gameFrameOrigin = parsed.origin;
+            return parsed.href;
+        }
 
         // Derive round metadata only after URL parameters have been initialized.
         const roundEndTimestamp = params.roundEnd ? new Date(params.roundEnd).getTime() : NaN;
@@ -456,9 +469,19 @@
                 }
             }
 
-            // Hide loading overlay when iframe loads
+            // Load the actual game URL configured in Admin Game Management.
             const iframe = document.getElementById('gameIframe');
-            
+            let configuredGameUrl;
+            try {
+                configuredGameUrl = resolveGameFrameUrl();
+            } catch (error) {
+                document.getElementById('gameStatusText').textContent = 'Invalid Game URL';
+                document.getElementById('loadingOverlay').textContent = error.message;
+                showToast(error.message, 'error');
+                return;
+            }
+
+            // Hide loading overlay when iframe loads
             iframe.addEventListener('load', function() {
                 // Set DEMO/COMPETITION mode before the player can interact with the game.
                 sendMessageToGame({
@@ -500,6 +523,9 @@
                 `;
             });
 
+            // Set the source only after load/error handlers are attached.
+            iframe.src = configuredGameUrl;
+
             // Start timer
             startTimer();
 
@@ -520,7 +546,7 @@
             const iframe = document.getElementById('gameIframe');
             if (iframe && iframe.contentWindow) {
                 try {
-                    iframe.contentWindow.postMessage(data, window.location.origin);
+                    iframe.contentWindow.postMessage(data, gameFrameOrigin);
                     console.log('📤 Sent to game:', data);
                 } catch (e) {
                     console.log('⚠️ Could not send message to game:', e.message);
@@ -535,7 +561,7 @@
         function handleGameMessage(event) {
             // Only accept lifecycle and score messages from our own game iframe.
             const iframe = document.getElementById('gameIframe');
-            if (!iframe || event.origin !== window.location.origin || event.source !== iframe.contentWindow) {
+            if (!iframe || event.origin !== gameFrameOrigin || event.source !== iframe.contentWindow) {
                 return;
             }
 
