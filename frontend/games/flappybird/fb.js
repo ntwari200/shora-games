@@ -16,15 +16,35 @@ var isShoraDemo = false;
 var shoraRoundClosed = false;
 var shoraCompetitionTerminal = false;
 
-// Report game lifecycle events to the same-origin Shora wrapper.
+// The wrapper can live on shoragames.org while this game asset is served
+// from assets.shoragames.org. Use the explicit parent origin supplied by the
+// wrapper; window.location.origin here is the asset origin, not the wrapper.
+var shoraWrapperOrigin = '';
+try {
+	var configuredParentOrigin = new URLSearchParams(window.location.search).get('shoraParentOrigin');
+	if (configuredParentOrigin) {
+		var parsedParentOrigin = new URL(configuredParentOrigin);
+		if ((parsedParentOrigin.protocol === 'https:' || parsedParentOrigin.protocol === 'http:') &&
+			parsedParentOrigin.origin === configuredParentOrigin) {
+			shoraWrapperOrigin = parsedParentOrigin.origin;
+		}
+	}
+	if (!shoraWrapperOrigin && document.referrer) {
+		shoraWrapperOrigin = new URL(document.referrer).origin;
+	}
+} catch (originError) {
+	console.warn('Shora wrapper origin could not be resolved:', originError);
+}
+
+// Report game lifecycle events only to the actual embedding wrapper.
 var sendShoraGameEvent = function(type){
-	if(window.parent && window.parent !== window){
+	if(window.parent && window.parent !== window && shoraWrapperOrigin){
 		window.parent.postMessage({
 			type: type,
 			score: Math.max(0, Math.floor(Number(score) || 0)),
 			game: 'flappybird',
 			difficulty: 'hard'
-		}, window.location.origin);
+		}, shoraWrapperOrigin);
 	}
 };
 
@@ -325,9 +345,10 @@ var jump = function(){
 	if(!death && (!shoraRoundClosed && (!shoraCompetitionTerminal || isShoraDemo))) birdV = 6;
 }
 
-// Accept only wrapper lifecycle commands from the same-origin parent.
+// Accept lifecycle commands only from the actual Shora wrapper origin.
+// The iframe's own origin may differ when Admin stores the game asset on R2.
 window.addEventListener('message', function(event){
-	if(event.origin !== window.location.origin || event.source !== window.parent) return;
+	if(!shoraWrapperOrigin || event.origin !== shoraWrapperOrigin || event.source !== window.parent) return;
 	var data = event.data;
 	if(!data || typeof data !== 'object') return;
 	if(data.type === 'init'){
