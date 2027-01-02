@@ -58,11 +58,13 @@ function calculateRoundSettlement(input) {
             uid: player.uid,
             username: String(player.username || 'Player'),
             score,
-            hasPlayed: player.hasPlayed === true && score !== null
+            hasPlayed: player.hasPlayed === true && score !== null,
+            attemptStatus: String(player.attemptStatus || (player.hasPlayed === true ? 'submitted' : 'not_played'))
         };
     });
 
-    const validPlayers = joined.filter(player => player.hasPlayed);
+    const validPlayers = joined.filter(player => player.hasPlayed && player.attemptStatus !== 'unfinished_zero');
+    const unfinishedPlayers = joined.filter(player => player.hasPlayed && player.attemptStatus === 'unfinished_zero');
     const totalCollected = entryFee * joined.length;
     if (!Number.isSafeInteger(totalCollected)) throw new RangeError('Collected entry fees exceed safe integer range');
 
@@ -91,7 +93,9 @@ function calculateRoundSettlement(input) {
         ? dynamicDistribution(validPlayers.length)
         : (FIXED_DISTRIBUTIONS[model] || dynamicDistribution(validPlayers.length));
 
-    const ranked = validPlayers.slice().sort((a, b) => b.score - a.score || a.uid.localeCompare(b.uid));
+    const direction = input.rankingDirection === 'lower_wins' ? 'lower_wins' : 'higher_wins';
+    const compareScore = (a, b) => direction === 'lower_wins' ? a.score - b.score : b.score - a.score;
+    const ranked = validPlayers.slice().sort((a, b) => compareScore(a, b) || a.uid.localeCompare(b.uid));
     const groups = [];
     for (const player of ranked) {
         const last = groups[groups.length - 1];
@@ -153,6 +157,14 @@ function calculateRoundSettlement(input) {
             uid: player.uid, username: player.username, score: player.score,
             rank: rankByUid.get(player.uid) ?? null, prize: 0, refund: 0,
             participationBonus: bonusPerPlayer, reason: 'participation-bonus'
+        });
+    }
+
+    for (const player of unfinishedPlayers) {
+        payoutRows.push({
+            uid: player.uid, username: player.username, score: 0,
+            rank: null, prize: 0, refund: 0, participationBonus: 0,
+            reason: 'unfinished-zero-not-prize-eligible'
         });
     }
 
