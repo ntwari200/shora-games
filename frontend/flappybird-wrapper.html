@@ -469,6 +469,14 @@
                     roundId: params.roundId,
                     isDemo: params.demo
                 });
+                // If the round expired before the iframe finished loading, the first
+                // timeout message may have arrived before the game installed its listener.
+                // Re-send after init so a late-loading iframe can never start a closed round.
+                if (!params.demo && Number.isFinite(roundEndTimestamp) &&
+                    Date.now() + wrapperClockOffsetMs >= roundEndTimestamp) {
+                    roundTimeoutSent = true;
+                    sendMessageToGame({ type: 'roundTimeout' });
+                }
                 setTimeout(() => {
                     document.getElementById('loadingOverlay').classList.add('hidden');
                     gameLoaded = true;
