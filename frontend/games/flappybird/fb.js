@@ -145,8 +145,11 @@ var deathAnimation = function(){
             //alert("您在 " + "Hard" + " 模式中取得 " + score + " 分，右上角分享成绩到朋友圈吧~");
         }
     }
-	// In competition, the replay control disappears permanently after the one attempt ends.
-	if(isShoraDemo || !shoraGameOverReported) ctx.drawImage(ready, width / 2 - 57, height / 2 + 10);
+	// The ready/replay graphic is only actionable before a competition attempt starts.
+	// Never show it after Game Over or after the authoritative round deadline.
+	if(isShoraDemo || (!shoraRoundClosed && !shoraCompetitionTerminal && !shoraGameOverReported)) {
+		ctx.drawImage(ready, width / 2 - 57, height / 2 + 10);
+	}
 	maxScore = Math.max(maxScore, score);
 }
 
@@ -275,7 +278,15 @@ var drawCanvas = function(){
 }
 
 var anim = function(){
-	animation = setInterval(drawCanvas, 1000 / 60);
+	if(animation) clearInterval(animation);
+	animation = setInterval(function(){
+		if(!isShoraDemo && (shoraRoundClosed || shoraCompetitionTerminal || shoraGameOverReported)) {
+			clearInterval(animation);
+			animation = null;
+			return;
+		}
+		drawCanvas();
+	}, 1000 / 60);
 }
 
 var jump = function(){
@@ -327,13 +338,16 @@ window.addEventListener('message', function(event){
 	}
 	if(data.type === 'roundTimeout'){
 		if(isShoraDemo) return;
+		// Round closure is terminal even when the player never pressed Play.
+		// An unstarted attempt must not submit a zero score, but it must not remain playable.
 		shoraRoundClosed = true;
+		shoraCompetitionTerminal = true;
+		death = 1;
 		if(animation) { clearInterval(animation); animation = null; }
 		if(shoraAttemptStarted && !shoraGameOverReported){
-			death = 1;
 			reportShoraGameOver();
-			drawCanvas();
 		}
+		if(ctx && canvas) drawCanvas();
 		return;
 	}
 	if(data.type === 'restart'){
