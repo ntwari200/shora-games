@@ -44,19 +44,25 @@ function resolveGameRound({ gameId, game, now = Date.now(), legacyIdCutoverAt = 
 
     let roundStartMs;
     let roundNumber;
+    let dailyBoundaryMs = null;
     if (pendingActive) {
         const elapsed = nowMs - effectiveAt;
         roundNumber = Math.floor(elapsed / durationMs) + 1;
         roundStartMs = effectiveAt + (roundNumber - 1) * durationMs;
     } else {
         const dayStartMs = kigaliMidnightUtc(nowMs);
+        dailyBoundaryMs = dayStartMs + 24 * 60 * 60 * 1000;
         const elapsed = nowMs - dayStartMs;
         const index = Math.floor(elapsed / durationMs);
         roundNumber = index + 1;
         roundStartMs = dayStartMs + index * durationMs;
     }
 
-    const roundEndMs = roundStartMs + durationMs;
+    // Do not let a daily round cross Kigali midnight: the next day's round
+    // schedule starts at midnight, so cap the final partial round there.
+    const roundEndMs = dailyBoundaryMs === null
+        ? roundStartMs + durationMs
+        : Math.min(roundStartMs + durationMs, dailyBoundaryMs);
     const status = nowMs >= roundStartMs && nowMs < roundEndMs ? 'open' : 'ended';
     const cutoverMs = legacyIdCutoverAt === null ? NaN : Date.parse(legacyIdCutoverAt);
     // Keep the currently active legacy daily round ID during a controlled rollout.
