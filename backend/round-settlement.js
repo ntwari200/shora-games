@@ -19,6 +19,14 @@ function integer(value, field) {
     return n;
 }
 
+function scoreValue(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0 || n > 1000000000) {
+        throw new TypeError('score must be a non-negative finite number within the allowed range');
+    }
+    return n;
+}
+
 function dynamicDistribution(playerCount) {
     if (playerCount <= 3) return [70, 30];
     if (playerCount <= 5) return [60, 25, 15];
@@ -53,7 +61,7 @@ function calculateRoundSettlement(input) {
         if (seen.has(player.uid)) throw new TypeError('Duplicate participant uid: ' + player.uid);
         seen.add(player.uid);
         const score = player.score === null || player.score === undefined
-            ? null : integer(player.score, 'score');
+            ? null : scoreValue(player.score);
         return {
             uid: player.uid,
             username: String(player.username || 'Player'),
