@@ -724,6 +724,8 @@
         let roundPlayerRecords = {};
         let roundPlayerSubscriptions = {};
         let attemptTokens = {};
+        let attemptHeartbeatTimers = {};
+        let interruptedAttemptKeys = {};
         let gamesListenerUnsubscribe = null;
         let latestGamesSnapshot = {};
         let activeGameWindow = null;
@@ -1634,6 +1636,43 @@
                         body: JSON.stringify({ attemptToken: startToken })
                     });
                     if (!startResponse.ok) throw new Error('Attempt start was not confirmed');
+                    const heartbeatKey = data.gameId + '/' + data.roundId;
+                    if (attemptHeartbeatTimers[heartbeatKey]) clearInterval(attemptHeartbeatTimers[heartbeatKey]);
+                    attemptHeartbeatTimers[heartbeatKey] = setInterval(async () => {
+                        if (!currentUser) return;
+                        const token = attemptTokens[heartbeatKey] || sessionStorage.getItem(startStorageKey);
+                        if (!token) { clearInterval(attemptHeartbeatTimers[heartbeatKey]); delete attemptHeartbeatTimers[heartbeatKey]; return; }
+                        if (activeGameWindow && activeGameWindow.closed && !interruptedAttemptKeys[heartbeatKey]) {
+                            interruptedAttemptKeys[heartbeatKey] = true;
+                            try {
+                                const auth = await currentUser.getIdToken();
+                                await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(data.gameId) +
+                                    '/rounds/' + encodeURIComponent(data.roundId) + '/attempt/interrupted', {
+                                    method: 'POST',
+                                    headers: { 'Authorization': 'Bearer ' + auth, 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ attemptToken: token })
+                                });
+                            } catch (interruptError) { console.warn('Attempt interruption signal failed; server heartbeat expiry will protect the attempt.', interruptError); }
+                            clearInterval(attemptHeartbeatTimers[heartbeatKey]);
+                            delete attemptHeartbeatTimers[heartbeatKey];
+                            return;
+                        }
+                        try {
+                            const auth = await currentUser.getIdToken();
+                            const heartbeatResponse = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(data.gameId) +
+                                '/rounds/' + encodeURIComponent(data.roundId) + '/attempt/heartbeat', {
+                                method: 'POST',
+                                headers: { 'Authorization': 'Bearer ' + auth, 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ attemptToken: token })
+                            });
+                            if (heartbeatResponse.status === 410 || heartbeatResponse.status === 409) {
+                                clearInterval(attemptHeartbeatTimers[heartbeatKey]);
+                                delete attemptHeartbeatTimers[heartbeatKey];
+                            }
+                        } catch (heartbeatError) {
+                            console.warn('Gameplay heartbeat temporarily unavailable:', heartbeatError);
+                        }
+                    }, 10000);
                     processGames(latestGamesSnapshot);
                 } catch (startError) {
                     console.error('Attempt start confirmation failed:', startError);
@@ -1669,6 +1708,9 @@
                 if (!response.ok || result.saved !== true) {
                     return reject(result.error || 'The server did not confirm your score.');
                 }
+                if (attemptHeartbeatTimers[attemptKey]) clearInterval(attemptHeartbeatTimers[attemptKey]);
+                delete attemptHeartbeatTimers[attemptKey];
+                delete interruptedAttemptKeys[attemptKey];
                 delete attemptTokens[attemptKey];
                 sessionStorage.removeItem(storageKey);
                 event.source.postMessage({ type: 'competitionScoreSaved', bestScore: result.score }, window.location.origin);
