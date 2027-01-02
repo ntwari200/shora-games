@@ -13,8 +13,10 @@ function hashAttemptToken(token) {
     return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
-function isValidCompetitionScore(value) {
-    return Number.isSafeInteger(value) && value >= 0 && value <= 1000000000;
+function isValidCompetitionScore(value, valueType = 'integer') {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1000000000) return false;
+    if (valueType === 'decimal') return true;
+    return Number.isSafeInteger(value);
 }
 
 function hasAttemptStarted(attempt) {
