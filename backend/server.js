@@ -714,8 +714,21 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
         for (const entry of pendingEntries.rows) {
             try {
                 await pool.query("UPDATE game_round_settlement_entries SET status = 'processing' WHERE id = $1 AND status <> 'applied'", [entry.id]);
+                const settlementUserRef = firebaseDb.ref('users/' + entry.user_id);
+                // Prime the Realtime Database cache before the transaction. Firebase may
+                // invoke a transaction updater with null before its first server read;
+                // returning undefined in that first callback would abort a valid refund.
+                const existingWalletSnapshot = await settlementUserRef.once('value');
+                if (!existingWalletSnapshot.exists()) {
+                    await pool.query(
+                        "UPDATE game_round_settlement_entries SET status = 'failed', metadata = metadata || $2::jsonb WHERE id = $1",
+                        [entry.id, JSON.stringify({ lastError: 'missing-user-profile' })]
+                    );
+                    walletEntriesFailed++;
+                    continue;
+                }
                 let walletDecision;
-                const walletTransaction = await firebaseDb.ref('users/' + entry.user_id).transaction(current => {
+                const walletTransaction = await settlementUserRef.transaction(current => {
                     walletDecision = buildSettlementWalletUpdate(current, {
                         idempotencyKey: entry.idempotency_key,
                         entryId: entry.id,
