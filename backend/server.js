@@ -53,12 +53,21 @@ const pool = new Pool({
     }
 });
 
-pool.connect((err) => {
+pool.on('error', (err) => {
+    // A dropped idle connection must be logged and discarded by pg-pool,
+    // not become an unhandled Client error that terminates the API process.
+    console.error('❌ Unexpected idle Neon client error:', err.message);
+});
+
+pool.connect((err, client, release) => {
     if (err) {
         console.error('❌ Neon connection error:', err.message);
-    } else {
-        console.log('✅ Connected to Neon PostgreSQL');
+        return;
     }
+    console.log('✅ Connected to Neon PostgreSQL');
+    // Return the probe connection immediately; keeping it checked out
+    // permanently starves the pool and makes deploy-time disconnects unsafe.
+    release();
 });
 
 // ============================================
