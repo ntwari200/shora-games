@@ -550,17 +550,34 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
             }
             const chargedJoins = allJoins.filter(join => ['charged', 'joined'].includes(join.status));
             if (!chargedJoins.length) { await client.query('COMMIT'); continue; }
-            const attemptsResult = await client.query(
-                `SELECT user_id, score FROM game_round_attempts
-                 WHERE game_id = $1 AND round_id = $2 AND status IN ('submitted', 'score_pending') AND score IS NOT NULL`,
+            // Finalize started-but-unfinished attempts as zero. Players who joined
+            // but never started are marked not_played and do not submit a score.
+            await client.query(
+                `UPDATE game_round_attempts
+                 SET status = CASE WHEN started_at IS NULL THEN 'not_played' ELSE 'unfinished_zero' END,
+                     score = CASE WHEN started_at IS NULL THEN NULL ELSE 0 END,
+                     finalized_at = NOW(),
+                     finalization_reason = CASE WHEN started_at IS NULL THEN 'round_closed_without_start' ELSE 'round_closed_unfinished' END
+                 WHERE game_id = $1 AND round_id = $2 AND status IN ('claimed', 'interrupted')
+                   AND (round_end_at <= NOW() OR (status = 'interrupted' AND recovery_deadline_at <= NOW()))`,
                 [dueRound.game_id, dueRound.round_id]
             );
-            const scores = new Map(attemptsResult.rows.map(row => [row.user_id, Number(row.score)]));
-            const participants = chargedJoins.map(join => ({
-                uid: join.user_id, username: join.username || 'Player',
-                score: scores.has(join.user_id) ? scores.get(join.user_id) : null,
-                hasPlayed: scores.has(join.user_id)
-            }));
+            const attemptsResult = await client.query(
+                `SELECT user_id, score, status FROM game_round_attempts
+                 WHERE game_id = $1 AND round_id = $2
+                   AND status IN ('submitted', 'score_pending', 'unfinished_zero')`,
+                [dueRound.game_id, dueRound.round_id]
+            );
+            const scores = new Map(attemptsResult.rows.map(row => [row.user_id, { score: Number(row.score), status: row.status }]));
+            const participants = chargedJoins.map(join => {
+                const attempt = scores.get(join.user_id);
+                return {
+                    uid: join.user_id, username: join.username || 'Player',
+                    score: attempt ? attempt.score : null,
+                    hasPlayed: Boolean(attempt),
+                    attemptStatus: attempt ? attempt.status : 'not_played'
+                };
+            });
             const first = chargedJoins[0];
             const prizeSettings = first.prize_distribution_snapshot || {};
             const settlement = calculateRoundSettlement({
