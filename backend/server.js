@@ -9,6 +9,7 @@ const { buildGameJoinWalletUpdate } = require('./game-join-wallet');
 const { ensurePlayerWalletProfile } = require('./player-wallet-profile');
 const { calculateRoundSettlement } = require('./round-settlement');
 const { buildSettlementWalletUpdate } = require('./game-settlement-wallet');
+const { transactionValueOrSnapshot } = require('./firebase-transaction');
 require('dotenv').config();
 
 const app = express();
@@ -300,11 +301,19 @@ app.get('/api/games/:gameId/rounds/:roundId/players/summary', requireFirebaseUse
         const playersSnapshot = await firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players').once('value');
         const players = playersSnapshot.val() || {};
         const ownRecord = players[req.authUser.uid] || null;
+        const attemptResult = await pool.query(
+            `SELECT status, score FROM game_round_attempts
+             WHERE game_id = $1 AND round_id = $2 AND user_id = $3
+             ORDER BY created_at DESC LIMIT 1`,
+            [gameId, roundId, req.authUser.uid]
+        );
+        const attempt = attemptResult.rows[0] || null;
         return res.json({
             gameId,
             roundId,
             playerCount: Object.keys(players).length,
             joined: ownRecord?.joinStatus === 'joined',
+            attempt: attempt ? { status: attempt.status, score: attempt.score === null ? null : Number(attempt.score) } : null,
             player: ownRecord ? {
                 joinStatus: ownRecord.joinStatus || 'joined',
                 hasPlayed: ownRecord.hasPlayed === true,
@@ -727,9 +736,11 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
                     walletEntriesFailed++;
                     continue;
                 }
+                const cachedWallet = existingWalletSnapshot.val();
                 let walletDecision;
                 const walletTransaction = await settlementUserRef.transaction(current => {
-                    walletDecision = buildSettlementWalletUpdate(current, {
+                    const wallet = transactionValueOrSnapshot(current, cachedWallet);
+                    walletDecision = buildSettlementWalletUpdate(wallet, {
                         idempotencyKey: entry.idempotency_key,
                         entryId: entry.id,
                         amount: Number(entry.amount),
@@ -737,8 +748,7 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
                         gameId: entry.game_id,
                         roundId: entry.round_id
                     });
-                    if (walletDecision.status === 'applied') return walletDecision.user;
-                    if (walletDecision.status === 'already-applied') return current;
+                    if (walletDecision.status === 'applied' || walletDecision.status === 'already-applied') return walletDecision.user || wallet;
                     return;
                 }, undefined, false);
                 const walletUser = walletTransaction.snapshot.val() || {};
@@ -1049,9 +1059,13 @@ app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async 
             await client.query('COMMIT');
             return res.json({ saved: true, idempotent: true, score, attemptId: String(attempt.id) });
         }
-        if (!['claimed', 'score_pending'].includes(attempt.status)) {
+        if (!['claimed', 'score_pending', 'rejected'].includes(attempt.status)) {
             await client.query('ROLLBACK');
             return res.status(409).json({ error: 'This attempt can no longer submit a score' });
+        }
+        if (attempt.status === 'rejected' && Number(attempt.score) !== score) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'Only the original rejected score can be retried' });
         }
         if (attempt.status === 'claimed' && Date.now() > new Date(attempt.token_expires_at).getTime()) {
             await client.query("UPDATE game_round_attempts SET status = 'expired' WHERE id = $1", [attempt.id]);
@@ -1074,7 +1088,7 @@ app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async 
             await client.query('ROLLBACK');
             return res.status(409).json({ error: 'This round has already been finalized' });
         }
-        if (attempt.status === 'claimed') {
+        if (attempt.status === 'claimed' || attempt.status === 'rejected') {
             await client.query("UPDATE game_round_attempts SET status = 'score_pending', score = $2 WHERE id = $1", [attempt.id, score]);
         }
         await client.query('COMMIT');
@@ -1088,13 +1102,20 @@ app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async 
 
     try {
         const playerRef = firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid);
+        const existingPlayerSnapshot = await playerRef.once('value');
+        if (!existingPlayerSnapshot.exists()) {
+            await pool.query("UPDATE game_round_attempts SET status = 'rejected' WHERE id = $1", [attempt.id]);
+            return res.status(409).json({ error: 'The joined player record is missing; the score was not accepted.' });
+        }
+        const cachedPlayer = existingPlayerSnapshot.val();
         const submittedAt = new Date().toISOString();
         const transaction = await playerRef.transaction(current => {
-            if (!current) return;
-            if (String(current.scoreAttemptId || '') === String(attempt.id)) return current;
-            if (current.hasPlayed === true) return;
+            const player = transactionValueOrSnapshot(current, cachedPlayer);
+            if (!player) return;
+            if (String(player.scoreAttemptId || '') === String(attempt.id)) return player;
+            if (player.hasPlayed === true) return;
             return {
-                ...current, score, bestScore: score, lastScore: score, hasPlayed: true, attempts: 1,
+                ...player, score, bestScore: score, lastScore: score, hasPlayed: true, attempts: 1,
                 scoreAttemptId: String(attempt.id), attemptClaimed: false, lastPlayedAt: submittedAt
             };
         });
