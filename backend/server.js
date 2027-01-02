@@ -926,7 +926,15 @@ app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async 
     const uid = req.authUser.uid;
     const score = req.body && req.body.score;
     const attemptToken = req.body && req.body.attemptToken;
-    if (!isValidCompetitionScore(score)) return res.status(400).json({ error: 'Score must be a non-negative integer within the allowed range' });
+    let scoreValueType = 'integer';
+    try {
+        const gameSnapshot = await firebaseDb.ref('games/' + gameId + '/scoreConfig').once('value');
+        const scoreConfig = gameSnapshot.val() || {};
+        scoreValueType = ['integer', 'decimal', 'duration_ms'].includes(scoreConfig.valueType) ? scoreConfig.valueType : 'integer';
+    } catch (_) {}
+    if (!isValidCompetitionScore(score, scoreValueType === 'decimal' ? 'decimal' : 'integer')) {
+        return res.status(400).json({ error: 'Score does not match the configured non-negative score type or allowed range' });
+    }
     let tokenHash;
     try { tokenHash = hashAttemptToken(attemptToken); }
     catch (_) { return res.status(401).json({ error: 'A valid attempt token is required' }); }
