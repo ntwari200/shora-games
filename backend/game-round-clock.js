@@ -66,11 +66,32 @@ function resolveGameRound({ gameId, game, now = Date.now(), legacyIdCutoverAt = 
     let roundNumber;
     let preserveLegacyId = false;
 
+    const stateAnchorMs = scheduleState?.scheduleAnchorAt ? Date.parse(scheduleState.scheduleAnchorAt) : NaN;
+    const breakUntilMs = scheduleState?.breakUntil ? Date.parse(scheduleState.breakUntil) : NaN;
+    if (Number.isFinite(breakUntilMs) && nowMs < breakUntilMs && scheduleState?.previousRound) {
+        const previous = scheduleState.previousRound;
+        return Object.freeze({
+            gameId, roundId: previous.roundId, roundNumber: Number(previous.roundNumber || 0),
+            timeZone: TIME_ZONE, startTime: previous.startTime, endTime: new Date(breakUntilMs).toISOString(),
+            startTimeMs: Date.parse(previous.startTime), endTimeMs: breakUntilMs,
+            nextStartTime: new Date(breakUntilMs).toISOString(), status: 'break', isOpen: false, isEnded: true,
+            settings: Object.freeze({ ...settings }), prizeDistribution: Object.freeze({
+                ...(pendingActive && game.pendingPrizeDistribution ? game.pendingPrizeDistribution : (game.prizeDistribution || {}))
+            }), settingsSource: pendingActive ? 'pending' : 'current'
+        });
+    }
+
     if (pendingActive) {
-        // Admin changes start a fresh, immutable schedule at their effective boundary.
-        const elapsed = nowMs - effectiveAt;
-        roundNumber = Math.floor(elapsed / durationMs) + 1;
-        roundStartMs = effectiveAt + (roundNumber - 1) * durationMs;
+        // The saved settings take effect at the next actual round start. If
+        // settlement inserted a break, its durable anchor wins over effectiveAt.
+        const usePersistedAnchor = Number.isFinite(stateAnchorMs) && stateAnchorMs > effectiveAt;
+        const anchorMs = usePersistedAnchor ? stateAnchorMs : effectiveAt;
+        const anchorRound = usePersistedAnchor && Number(scheduleState?.nextRoundNumber) > 0
+            ? Number(scheduleState.nextRoundNumber) : 1;
+        const elapsed = nowMs - anchorMs;
+        const offset = Math.floor(elapsed / durationMs);
+        roundNumber = anchorRound + offset;
+        roundStartMs = anchorMs + offset * durationMs;
     } else if (hasCutover && nowMs < cutoverMs) {
         // Before rollout, retain the old Kigali-day schedule so active players
         // continue using the exact legacy round ID until the approved cutover.
@@ -82,20 +103,6 @@ function resolveGameRound({ gameId, game, now = Date.now(), legacyIdCutoverAt = 
     } else {
         // A durable per-game state may move the next round anchor forward after
         // settlement, including a configured 5/10-second break.
-        const stateAnchorMs = scheduleState?.scheduleAnchorAt ? Date.parse(scheduleState.scheduleAnchorAt) : NaN;
-        const breakUntilMs = scheduleState?.breakUntil ? Date.parse(scheduleState.breakUntil) : NaN;
-        if (Number.isFinite(breakUntilMs) && nowMs < breakUntilMs && scheduleState?.previousRound) {
-            const previous = scheduleState.previousRound;
-            return Object.freeze({
-                gameId, roundId: previous.roundId, roundNumber: Number(previous.roundNumber || 0),
-                timeZone: TIME_ZONE, startTime: previous.startTime, endTime: new Date(breakUntilMs).toISOString(),
-                startTimeMs: Date.parse(previous.startTime), endTimeMs: breakUntilMs,
-                nextStartTime: new Date(breakUntilMs).toISOString(), status: 'break', isOpen: false, isEnded: true,
-                settings: Object.freeze({ ...settings }), prizeDistribution: Object.freeze({
-                    ...(game.prizeDistribution || {})
-                }), settingsSource: 'current'
-            });
-        }
         const anchorMs = Number.isFinite(stateAnchorMs) ? stateAnchorMs : (hasCutover ? cutoverMs : CONTINUOUS_SCHEDULE_EPOCH_MS);
         const anchorRound = Number.isSafeInteger(Number(scheduleState?.nextRoundNumber)) && Number(scheduleState?.nextRoundNumber) > 0
             ? Number(scheduleState.nextRoundNumber) : 1;
