@@ -592,7 +592,7 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
                 [dueRound.game_id, dueRound.round_id]
             );
             const attemptsResult = await client.query(
-                `SELECT user_id, score, status FROM game_round_attempts
+                `SELECT user_id, score, status, submitted_at FROM game_round_attempts
                  WHERE game_id = $1 AND round_id = $2
                    AND status IN ('submitted', 'score_pending', 'unfinished_zero')`,
                 [dueRound.game_id, dueRound.round_id]
@@ -604,7 +604,8 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
                     uid: join.user_id, username: join.username || 'Player',
                     score: attempt ? attempt.score : null,
                     hasPlayed: Boolean(attempt),
-                    attemptStatus: attempt ? attempt.status : 'not_played'
+                    attemptStatus: attempt ? attempt.status : 'not_played',
+                    completedAt: attempt ? attempt.submitted_at : null
                 };
             });
             const first = chargedJoins[0];
@@ -616,6 +617,7 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
                 participationBonus: prizeSettings.participationBonus === true,
                 participationBonusCap: 50,
                 rankingDirection: first.settings_snapshot && first.settings_snapshot.scoreConfig && first.settings_snapshot.scoreConfig.rankingDirection,
+                tieBreaker: first.settings_snapshot && first.settings_snapshot.scoreConfig && first.settings_snapshot.scoreConfig.tieBreaker,
                 participants
             });
             const settingsSnapshot = {
