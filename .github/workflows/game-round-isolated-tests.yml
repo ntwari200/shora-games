@@ -1,0 +1,27 @@
+name: Isolated game-round backend tests
+
+on:
+  push:
+    branches: [release/game-round-isolated]
+    paths:
+      - "backend/**"
+      - ".github/workflows/game-round-isolated-tests.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/game-round-isolated-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm test
+      - name: Syntax-check backend entry point
+        run: node --check server.js
