@@ -1198,7 +1198,8 @@
                 const prizePool = currentPlayers * entryFee;
                 
                 const isLocked = game.locked || false;
-                const userHasJoined = game.userHasJoined || false;
+                const userHasJoined = game.userHasJoined === true;
+                const userHasPlayed = game.userHasPlayed === true;
                 const isFull = currentPlayers >= maxPlayers;
                 
                 // Calculate prize distribution
