@@ -199,3 +199,36 @@ test('holds the game in a persisted settlement break and starts the next round a
     assert.equal(next.roundNumber, 2);
     assert.equal(next.startTime, '2027-01-02T10:05:10.000Z');
 });
+
+
+test('pending admin settings wait for the persisted settlement break before activation', () => {
+    const game = {
+        roundSettings: { duration: 15 },
+        pendingRoundSettings: { duration: 30, effectiveAt: '2027-01-02T10:05:00.000Z' },
+        pendingPrizeDistribution: { distributionModel: 'winner' }
+    };
+    const scheduleState = {
+        scheduleAnchorAt: '2027-01-02T10:05:10.000Z',
+        nextRoundNumber: 2,
+        breakUntil: '2027-01-02T10:05:10.000Z',
+        previousRound: {
+            roundId: 'round_flappybird_1798884000000',
+            roundNumber: 1,
+            startTime: '2027-01-02T10:00:00.000Z'
+        }
+    };
+    const duringBreak = resolveGameRound({
+        gameId: 'flappybird', game, now: Date.parse('2027-01-02T10:05:05.000Z'),
+        legacyIdCutoverAt: '2027-01-02T10:00:00.000Z', scheduleState
+    });
+    const next = resolveGameRound({
+        gameId: 'flappybird', game, now: Date.parse('2027-01-02T10:05:10.000Z'),
+        legacyIdCutoverAt: '2027-01-02T10:00:00.000Z', scheduleState
+    });
+    assert.equal(duringBreak.status, 'break');
+    assert.equal(duringBreak.settingsSource, 'pending');
+    assert.equal(next.settings.duration, 30);
+    assert.equal(next.roundNumber, 2);
+    assert.equal(next.startTime, '2027-01-02T10:05:10.000Z');
+    assert.equal(next.prizeDistribution.distributionModel, 'winner');
+});
