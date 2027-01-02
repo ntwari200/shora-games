@@ -49,7 +49,7 @@ test('round numbering remains continuous across midnight', () => {
 
     assert.equal(after.roundNumber, before.roundNumber + 1);
     assert.notEqual(before.roundId, after.roundId);
-    assert.match(after.roundId, /^round_flappybird_\\d+$/);
+    assert.match(after.roundId, /^round_flappybird_\d+$/);
 });
 
 test('uses pending settings exactly at effectiveAt and anchors the new schedule there', () => {
