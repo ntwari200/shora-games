@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveGameRound, TIME_ZONE } = require('./game-round-clock');
 
-test('uses the explicit Kigali timezone for the daily schedule', () => {
+test('uses the explicit Kigali timezone and stable continuous schedule', () => {
     const round = resolveGameRound({
         gameId: 'flappybird',
         game: { roundSettings: { duration: 15 } },
@@ -15,44 +15,41 @@ test('uses the explicit Kigali timezone for the daily schedule', () => {
     assert.equal(round.roundId, 'round_flappybird_1798675200000');
     assert.equal(round.startTime, '2026-12-31T00:00:00.000Z');
     assert.equal(round.endTime, '2026-12-31T00:15:00.000Z');
-    assert.equal(round.roundNumber, 9);
     assert.equal(round.status, 'open');
 });
 
-test('creates a new unique round ID after Kigali midnight', () => {
-    const before = resolveGameRound({
-        gameId: 'flappybird',
-        game: { roundSettings: { duration: 60 } },
-        now: Date.parse('2026-12-31T21:59:00.000Z')
-    });
-    const after = resolveGameRound({
-        gameId: 'flappybird',
-        game: { roundSettings: { duration: 60 } },
-        now: Date.parse('2026-12-31T22:01:00.000Z')
-    });
-
-    assert.notEqual(before.roundId, after.roundId);
-    assert.equal(before.startTime, '2026-12-31T21:00:00.000Z');
-    assert.equal(after.startTime, '2026-12-31T22:00:00.000Z');
-    assert.match(after.roundId, /^round_flappybird_\d+$/);
-});
-
-test('caps a non-divisor daily duration at Kigali midnight', () => {
+test('rounds continue across Kigali midnight without resetting or shortening', () => {
+    const game = { roundSettings: { duration: 7 } };
     const beforeMidnight = resolveGameRound({
-        gameId: 'g7',
-        game: { roundSettings: { duration: 7 } },
-        now: Date.parse('2026-12-31T21:59:00.000Z') // 23:59 Kigali
+        gameId: 'g7', game, now: Date.parse('2026-12-31T21:59:00.000Z')
     });
     const atMidnight = resolveGameRound({
-        gameId: 'g7',
-        game: { roundSettings: { duration: 7 } },
-        now: Date.parse('2026-12-31T22:00:00.000Z') // 00:00 Kigali next day
+        gameId: 'g7', game, now: Date.parse('2026-12-31T22:00:00.000Z')
+    });
+    const afterBoundary = resolveGameRound({
+        gameId: 'g7', game, now: Date.parse('2026-12-31T22:02:00.000Z')
     });
 
-    assert.equal(beforeMidnight.endTime, '2026-12-31T22:00:00.000Z');
-    assert.equal(Date.parse(beforeMidnight.endTime) - Date.parse(beforeMidnight.startTime), 5 * 60 * 1000);
-    assert.equal(atMidnight.startTime, '2026-12-31T22:00:00.000Z');
-    assert.notEqual(beforeMidnight.roundId, atMidnight.roundId);
+    assert.equal(beforeMidnight.roundId, atMidnight.roundId);
+    assert.equal(beforeMidnight.startTime, '2026-12-31T21:55:00.000Z');
+    assert.equal(beforeMidnight.endTime, '2026-12-31T22:02:00.000Z');
+    assert.equal(Date.parse(beforeMidnight.endTime) - Date.parse(beforeMidnight.startTime), 7 * 60 * 1000);
+    assert.notEqual(atMidnight.roundId, afterBoundary.roundId);
+    assert.equal(afterBoundary.startTime, '2026-12-31T22:02:00.000Z');
+});
+
+test('round numbering remains continuous across midnight', () => {
+    const game = { roundSettings: { duration: 60 } };
+    const before = resolveGameRound({
+        gameId: 'flappybird', game, now: Date.parse('2026-12-31T21:59:00.000Z')
+    });
+    const after = resolveGameRound({
+        gameId: 'flappybird', game, now: Date.parse('2026-12-31T22:01:00.000Z')
+    });
+
+    assert.equal(after.roundNumber, before.roundNumber + 1);
+    assert.notEqual(before.roundId, after.roundId);
+    assert.match(after.roundId, /^round_flappybird_\\d+$/);
 });
 
 test('uses pending settings exactly at effectiveAt and anchors the new schedule there', () => {
@@ -129,19 +126,27 @@ test('clamps unsafe short durations to five minutes and defaults missing duratio
     assert.equal(Date.parse(missing.endTime) - Date.parse(missing.startTime), 900000);
 });
 
-test('preserves the in-progress legacy round only until its end at rollout cutover', () => {
+test('preserves the active legacy round, then anchors continuous rounds at cutover', () => {
     const game = { roundSettings: { duration: 15 } };
-    const cutover = '2026-12-31T00:07:00.000Z';
+    const cutover = '2026-12-31T00:15:00.000Z';
 
     const activeLegacy = resolveGameRound({
         gameId: 'flappybird', game, legacyIdCutoverAt: cutover,
         now: Date.parse('2026-12-31T00:07:00.000Z')
     });
-    const nextCanonical = resolveGameRound({
+    const atCutover = resolveGameRound({
         gameId: 'flappybird', game, legacyIdCutoverAt: cutover,
         now: Date.parse('2026-12-31T00:15:00.000Z')
     });
+    const next = resolveGameRound({
+        gameId: 'flappybird', game, legacyIdCutoverAt: cutover,
+        now: Date.parse('2026-12-31T00:30:00.000Z')
+    });
 
     assert.equal(activeLegacy.roundId, 'round_9');
-    assert.equal(nextCanonical.roundId, 'round_flappybird_1798676100000');
+    assert.equal(activeLegacy.endTime, cutover);
+    assert.equal(atCutover.roundId, 'round_flappybird_1798676100000');
+    assert.equal(atCutover.startTime, cutover);
+    assert.equal(next.roundNumber, 2);
+    assert.equal(next.startTime, '2026-12-31T00:30:00.000Z');
 });
