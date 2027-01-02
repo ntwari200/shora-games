@@ -332,8 +332,9 @@ app.get('/api/games/:gameId/rounds/:roundId/players/summary', requireFirebaseUse
             gameId,
             roundId,
             playerCount: Object.keys(players).length,
-            joined: Boolean(ownRecord),
+            joined: ownRecord?.joinStatus === 'joined',
             player: ownRecord ? {
+                joinStatus: ownRecord.joinStatus || 'joined',
                 hasPlayed: ownRecord.hasPlayed === true,
                 attemptClaimed: ownRecord.attemptClaimed === true,
                 attemptStartedAt: ownRecord.attemptStartedAt || null,
@@ -455,7 +456,7 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
     } catch (error) {
         if (client) { try { await client.query('ROLLBACK'); } catch (_) {} client.release(); }
         if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-        console.error('Unable to join game round:', error);
+        console.error('Unable to join game round:', { gameId, roundId, name: error?.name || 'Error', code: error?.code || null, message: error?.message || String(error) });
         return res.status(503).json({ error: 'Unable to complete the round join. Retry safely; duplicate charging is prevented.' });
     }
 });
