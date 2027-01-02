@@ -2,6 +2,12 @@ const express = require('express');
 const cors = require('cors');
 const { Pool } = require('pg');
 const admin = require('firebase-admin');
+const crypto = require('crypto');
+const { resolveGameRound } = require('./game-round-clock');
+const { createAttemptToken, hashAttemptToken, isValidCompetitionScore, hasAttemptStarted } = require('./game-attempts');
+const { buildGameJoinWalletUpdate } = require('./game-join-wallet');
+const { calculateRoundSettlement } = require('./round-settlement');
+const { buildSettlementWalletUpdate } = require('./game-settlement-wallet');
 require('dotenv').config();
 
 const app = express();
@@ -117,7 +123,914 @@ async function recalculatePositions(tournamentId) {
                 const prizeWon = prizeDist[position] || 0;
                 await pool.query(
                     'UPDATE tournament_players SET prize_won = $1 WHERE id = $2',
-                    [prizeWon, players.rows[i].id]
+                    [pasync function requireFirebaseUser(req, res, next) {
+    const authorization = req.headers.authorization || '';
+    const match = authorization.match(/^Bearer\s+(.+)$/i);
+    if (!match) return res.status(401).json({ error: 'Firebase authentication is required' });
+    try {
+        if (!firebaseDb) return res.status(503).json({ error: 'Firebase authentication is unavailable' });
+        req.authUser = await admin.auth().verifyIdToken(match[1]);
+        return next();
+    } catch (error) {
+        return res.status(401).json({ error: 'Invalid or expired Firebase session' });
+    }
+}
+
+
+function getGameScoreSubmissionGraceSeconds() {
+    const raw = process.env.GAME_SCORE_SUBMISSION_GRACE_SECONDS;
+    if (raw === undefined || String(raw).trim() === '') return 15;
+    const value = Number(raw);
+    return Number.isFinite(value) ? Math.max(0, Math.min(60, value)) : 15;
+}
+
+function getGameRoundCutoverAt() {
+    const value = process.env.GAME_ROUND_ID_CUTOVER_AT;
+    return value && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
+async function readAuthoritativeGameRound(gameId) {
+    if (!firebaseDb) throw Object.assign(new Error('Game round service is unavailable'), { statusCode: 503 });
+    const cutoverAt = getGameRoundCutoverAt();
+    if (!cutoverAt) throw Object.assign(new Error('Game round clock is not configured'), { statusCode: 503 });
+    const snapshot = await firebaseDb.ref('games/' + gameId).once('value');
+    if (!snapshot.exists()) throw Object.assign(new Error('Game not found'), { statusCode: 404 });
+    const game = snapshot.val() || {};
+    const now = Date.now();
+    const round = resolveGameRound({ gameId, game, now, legacyIdCutoverAt: cutoverAt });
+    return { game, round, now };
+}
+
+
+
+app.get('/api/games/catalog', async (req, res) => {
+    if (!firebaseDb) return res.status(503).json({ success: false, error: 'Game catalogue is unavailable' });
+    try {
+        const snapshot = await firebaseDb.ref('games').once('value');
+        const source = snapshot.val() || {};
+        const games = Object.entries(source)
+            .filter(([id, game]) => id && game && typeof game === 'object' && !Array.isArray(game))
+            .map(([id, game]) => ({
+                id,
+                name: String(game.name || 'Unnamed Game').slice(0, 100),
+                category: String(game.category || 'Arcade').slice(0, 60),
+                description: String(game.description || '').slice(0, 500),
+                image: typeof game.image === 'string' ? game.image : '',
+                url: typeof game.url === 'string' ? game.url : '',
+                status: ['active', 'inactive', 'maintenance'].includes(game.status)
+                    ? game.status : (game.isActive === true ? 'active' : 'inactive'),
+                isActive: game.isActive === true,
+                locked: game.locked === true,
+                createdAt: game.createdAt || null,
+                updatedAt: game.updatedAt || null
+            }));
+        res.setHeader('Cache-Control', 'public, max-age=5, stale-while-revalidate=10');
+        return res.json({ success: true, games, count: games.length, updatedAt: new Date().toISOString() });
+    } catch (error) {
+        console.error('Unable to load public game catalogue:', error);
+        return res.status(503).json({ success: false, error: 'Unable to load games right now' });
+    }
+});
+
+// Return aggregate round occupancy and only the authenticated player's own record.
+// Never expose other players' UIDs, usernames, scores, or attempt metadata to the lobby.
+app.get('/api/games/:gameId/rounds/:roundId/players/summary', requireFirebaseUser, async (req, res) => {
+    try {
+        const { gameId, roundId } = req.params;
+        const { round } = await readAuthoritativeGameRound(gameId);
+        if (round.roundId !== roundId) {
+            return res.status(409).json({ code: 'ROUND_CHANGED', error: 'This is no longer the current round' });
+        }
+        const playersSnapshot = await firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players').once('value');
+        const players = playersSnapshot.val() || {};
+        const ownRecord = players[req.authUser.uid] || null;
+        return res.json({
+            gameId,
+            roundId,
+            playerCount: Object.keys(players).length,
+            joined: Boolean(ownRecord),
+            player: ownRecord ? {
+                hasPlayed: ownRecord.hasPlayed === true,
+                attemptClaimed: ownRecord.attemptClaimed === true,
+                attemptStartedAt: ownRecord.attemptStartedAt || null,
+                attemptStatus: ownRecord.attemptStatus || (ownRecord.hasPlayed === true ? 'completed' : 'not_started'),
+                interruptedAt: ownRecord.interruptedAt || null,
+                recoveryDeadlineAt: ownRecord.recoveryDeadlineAt || null,
+                attemptStatus: ownRecord.attemptStatus || (ownRecord.hasPlayed === true ? 'completed' : (ownRecord.attemptStartedAt ? 'active' : 'not_started')),
+                interruptedAt: ownRecord.interruptedAt || null,
+                recoveryDeadlineAt: ownRecord.recoveryDeadlineAt || null
+            } : null
+        });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+        console.error('Unable to load round player summary:', error);
+        return res.status(503).json({ error: 'Round participation is temporarily unavailable' });
+    }
+});
+
+// Reserve capacity in Neon, then debit the shared testing wallet with a Firebase
+// transaction that records an idempotency receipt in the same atomic user update.
+app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (req, res) => {
+    const { gameId, roundId } = req.params;
+    const uid = req.authUser.uid;
+    let client;
+    let joinRow;
+    try {
+        const { game, round, now } = await readAuthoritativeGameRound(gameId);
+        if (game.status !== 'active' || round.settings.enabled === false) return res.status(403).json({ error: 'This game is not accepting competition joins' });
+        if (round.roundId !== roundId) return res.status(409).json({ code: 'ROUND_CHANGED', error: 'This is not the current round' });
+        if (!round.isOpen || now >= round.endTimeMs) return res.status(410).json({ code: 'ROUND_ENDED', error: 'The round has ended' });
+        const entryFee = Number(round.settings.entryFee ?? 100);
+        const maxPlayers = Number(round.settings.maxPlayers ?? 50);
+        if (!Number.isSafeInteger(entryFee) || entryFee < 0 || !Number.isSafeInteger(maxPlayers) || maxPlayers < 1) return res.status(503).json({ error: 'Round entry settings are invalid' });
+        const playerRef = firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid);
+        client = await pool.connect();
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [gameId, roundId]);
+        const existingJoin = await client.query('SELECT * FROM game_round_joins WHERE game_id = $1 AND round_id = $2 AND user_id = $3 FOR UPDATE', [gameId, roundId, uid]);
+        if (existingJoin.rows.length) {
+            joinRow = existingJoin.rows[0];
+            if (Number(joinRow.entry_fee) !== entryFee) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'The round entry fee changed; refresh the lobby.' }); }
+            if (joinRow.status === 'joined') { await client.query('COMMIT'); return res.status(200).json({ joined: true, alreadyJoined: true, roundId, entryFee }); }
+        } else {
+            const playersSnapshot = await firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players').once('value');
+            const players = playersSnapshot.val() || {};
+            const currentPlayers = Object.keys(players).length;
+            const pending = await client.query(
+                "SELECT user_id FROM game_round_joins WHERE game_id = $1 AND round_id = $2 AND status IN ('reserved', 'charged')",
+                [gameId, roundId]
+            );
+            // Pending reservations with Firebase placeholders are already counted above.
+            const pendingWithoutPlayer = pending.rows.filter(row => !players[row.user_id]).length;
+            if (currentPlayers + pendingWithoutPlayer >= maxPlayers) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({ code: 'ROUND_FULL', error: 'This round is full' });
+            }
+            const inserted = await client.query(
+                `INSERT INTO game_round_joins
+                    (game_id, round_id, user_id, entry_fee, game_name, round_started_at, round_end_at, settings_snapshot, prize_distribution_snapshot)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)
+                 RETURNING *`,
+                [gameId, roundId, uid, entryFee, String(game.name || ''), round.startTime, round.endTime,
+                    JSON.stringify({ ...(round.settings || {}), scoreConfig: game.scoreConfig || {}, integrationConfig: game.integrationConfig || { recoveryGraceSeconds: 120, attemptsPerRound: 1 } }), JSON.stringify(round.prizeDistribution || {})]
+            );
+            joinRow = inserted.rows[0];
+        }
+        await client.query(
+            `UPDATE game_round_joins
+             SET game_name = $2, round_started_at = COALESCE(round_started_at, $3),
+                 round_end_at = COALESCE(round_end_at, $4),
+                 settings_snapshot = CASE WHEN settings_snapshot = '{}'::jsonb THEN $5::jsonb ELSE settings_snapshot END,
+                 prize_distribution_snapshot = CASE WHEN prize_distribution_snapshot = '{}'::jsonb THEN $6::jsonb ELSE prize_distribution_snapshot END
+             WHERE id = $1`,
+            [joinRow.id, String(game.name || ''), round.startTime, round.endTime,
+                JSON.stringify({ ...(round.settings || {}), scoreConfig: game.scoreConfig || {}, integrationConfig: game.integrationConfig || { recoveryGraceSeconds: 120, attemptsPerRound: 1 } }), JSON.stringify(round.prizeDistribution || {})]
+        );
+        await client.query('COMMIT');
+        client.release();
+        client = null;
+
+        // Reserve the player path before wallet debit. Retries can resume this
+        // reservation, while an older browser cannot create a competing record.
+        const playerData = {
+            username: 'Player', joinedAt: new Date().toISOString(), entryFee,
+            currency: 'TEST_CREDIT', joinId: String(joinRow.id),
+            joinStatus: 'joining', hasPlayed: false, score: 0
+        };
+        const playerTransaction = await playerRef.transaction(current => current || playerData);
+        const storedPlayer = playerTransaction.snapshot.val() || {};
+        if (String(storedPlayer.joinId || '') !== String(joinRow.id)) {
+            return res.status(409).json({ code: 'ALREADY_JOINED', error: 'A different player record already exists for this round' });
+        }
+
+        const userRef = firebaseDb.ref('users/' + uid);
+        const receiptKey = gameId + '__' + roundId;
+        const receiptAt = new Date().toISOString();
+        let walletDecision;
+        const walletTransaction = await userRef.transaction(current => {
+            walletDecision = buildGameJoinWalletUpdate(current, {
+                gameId, roundId, entryFee, joinId: String(joinRow.id), joinedAt: receiptAt
+            });
+            if (walletDecision.status === 'applied') return walletDecision.user;
+            if (walletDecision.status === 'already-applied') return current;
+            return;
+        }, undefined, false);
+        const walletUser = walletTransaction.snapshot.val() || {};
+        const walletReceipt = walletUser.gameJoinReceipts?.[receiptKey];
+        if (!walletReceipt || String(walletReceipt.joinId) !== String(joinRow.id)) {
+            if (walletDecision?.status === 'insufficient-balance' || Number(walletUser.balance) < entryFee) {
+                await playerRef.transaction(current =>
+                    current && String(current.joinId || '') === String(joinRow.id) && current.joinStatus === 'joining' ? null : current
+                );
+                return res.status(402).json({ code: 'INSUFFICIENT_BALANCE', error: 'Insufficient testing credits' });
+            }
+            if (walletDecision?.status === 'receipt-conflict') return res.status(409).json({ error: 'Wallet join receipt conflicts with this reservation. Contact support.' });
+            return res.status(503).json({ error: 'Wallet receipt could not be confirmed. Retry safely.' });
+        }
+        await pool.query("UPDATE game_round_joins SET status = 'charged', charged_at = COALESCE(charged_at, NOW()) WHERE id = $1 AND status <> 'joined'", [joinRow.id]);
+        await playerRef.update({ username: walletUser.username || 'Player', joinedAt: walletReceipt.joinedAt || receiptAt, joinStatus: 'joined' });
+        await pool.query("UPDATE game_round_joins SET status = 'joined', username = $2, joined_at = COALESCE(joined_at, NOW()) WHERE id = $1", [joinRow.id, String(walletUser.username || 'Player')]);
+        return res.status(201).json({ joined: true, alreadyJoined: false, roundId, entryFee, balance: walletUser.balance });
+    } catch (error) {
+        if (client) { try { await client.query('ROLLBACK'); } catch (_) {} client.release(); }
+        if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+        console.error('Unable to join game round:', error);
+        return res.status(503).json({ error: 'Unable to complete the round join. Retry safely; duplicate charging is prevented.' });
+    }
+});
+// Finalize ended rounds into immutable result snapshots and pending ledger entries.
+// This endpoint is intended for a Render Cron Job and never changes wallet balances.
+function toPublicGameRoundResult(row) {
+    if (!row) return null;
+    const settlement = row.settlement_snapshot || {};
+    const participants = Array.isArray(row.participants_snapshot) ? row.participants_snapshot : [];
+    const payouts = Array.isArray(settlement.payouts) ? settlement.payouts : [];
+    return {
+        gameId: row.game_id, roundId: row.round_id, gameName: row.game_name || '',
+        startedAt: row.started_at, endedAt: row.ended_at, entryFee: Number(row.entry_fee),
+        totalJoined: Number(row.total_joined), totalPlayed: Number(row.total_played),
+        totalCollected: Number(row.total_collected), platformFee: Number(row.platform_fee),
+        prizePool: Number(row.prize_pool), outcome: row.outcome,
+        settlementStatus: row.settlement_status,
+        players: payouts.map(player => ({
+            username: String(player.username || 'Player'),
+            score: player.score === null || player.score === undefined ? null : Number(player.score),
+            rank: player.rank === null || player.rank === undefined ? null : Number(player.rank),
+            prize: Number(player.prize || 0), refund: Number(player.refund || 0),
+            participationBonus: Number(player.participationBonus || 0), reason: player.reason || ''
+        })),
+        participants: participants.map(player => ({
+            username: String(player.username || 'Player'),
+            score: player.score === null || player.score === undefined ? null : Number(player.score),
+            hasPlayed: player.hasPlayed === true
+        }))
+    };
+}
+
+app.get('/api/games/:gameId/results/latest', async (req, res) => {
+    try {
+        const result = await pool.query(
+            `SELECT result.* FROM game_latest_round_results AS latest
+             JOIN game_round_results AS result
+               ON result.game_id = latest.game_id AND result.round_id = latest.round_id
+             WHERE latest.game_id = $1`,
+            [req.params.gameId]
+        );
+        return res.json({ result: toPublicGameRoundResult(result.rows[0] || null) });
+    } catch (error) {
+        console.error('Unable to load latest game round result:', error);
+        return res.status(503).json({ error: 'Latest round results are temporarily unavailable' });
+    }
+});
+
+app.get('/api/games/:gameId/results/history', async (req, res) => {
+    const requested = Number(req.query.limit || 10);
+    const limit = Number.isSafeInteger(requested) ? Math.max(1, Math.min(50, requested)) : 10;
+    try {
+        const result = await pool.query(
+            `SELECT * FROM game_round_results
+             WHERE game_id = $1
+               AND round_id <> (
+                   SELECT round_id FROM game_latest_round_results WHERE game_id = $1
+               )
+             ORDER BY ended_at DESC LIMIT $2`,
+            [req.params.gameId, limit]
+        );
+        return res.json({ results: result.rows.map(toPublicGameRoundResult) });
+    } catch (error) {
+        console.error('Unable to load game round history:', error);
+        return res.status(503).json({ error: 'Round history is temporarily unavailable' });
+    }
+});
+
+app.get('/api/games/:gameId/results/:roundId', async (req, res) => {
+    try {
+        const result = await pool.query(
+            'SELECT * FROM game_round_results WHERE game_id = $1 AND round_id = $2',
+            [req.params.gameId, req.params.roundId]
+        );
+        if (!result.rows.length) return res.status(404).json({ error: 'Round result not found' });
+        return res.json({ result: toPublicGameRoundResult(result.rows[0]) });
+    } catch (error) {
+        console.error('Unable to load game round result:', error);
+        return res.status(503).json({ error: 'Round result is temporarily unavailable' });
+    }
+});
+app.post('/api/internal/game-rounds/finalize', async (req, res) => {
+    const expectedSecret = process.env.GAME_ROUND_WORKER_SECRET || '';
+    const suppliedSecret = String(req.headers['x-shora-worker-secret'] || '');
+    const expectedBuffer = Buffer.from(expectedSecret);
+    const suppliedBuffer = Buffer.from(suppliedSecret);
+    if (expectedSecret.length < 32) return res.status(503).json({ error: 'Game round worker secret must be configured with at least 32 characters' });
+    if (!firebaseDb) return res.status(503).json({ error: 'Firebase Admin is unavailable for wallet settlement' });
+    if (expectedBuffer.length !== suppliedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, suppliedBuffer)) {
+        return res.status(401).json({ error: 'Unauthorized worker request' });
+    }
+    const graceSeconds = getGameScoreSubmissionGraceSeconds();
+    const cutoff = new Date(Date.now() - graceSeconds * 1000).toISOString();
+    const client = await pool.connect();
+    const finalized = [];
+    try {
+        // Detect vanished clients without trusting browser unload events. A stale
+        // started attempt receives one bounded recovery window; the round deadline
+        // remains the hard upper bound and repeated scans never extend the window.
+        const interrupted = await client.query(
+            `UPDATE game_round_attempts
+             SET status = 'interrupted',
+                 interrupted_at = COALESCE(interrupted_at, NOW()),
+                 recovery_deadline_at = LEAST(round_end_at, COALESCE(recovery_deadline_at, NOW() + INTERVAL '2 minutes'))
+             WHERE status = 'claimed'
+               AND started_at IS NOT NULL
+               AND round_end_at > NOW()
+               AND last_heartbeat_at IS NOT NULL
+               AND last_heartbeat_at < NOW() - INTERVAL '30 seconds'
+             RETURNING id, game_id, round_id, user_id, recovery_deadline_at`
+        );
+        for (const attempt of interrupted.rows) {
+            try {
+                await firebaseDb.ref('rounds/' + attempt.game_id + '/' + attempt.round_id + '/players/' + attempt.user_id).update({
+                    attemptStatus: 'interrupted',
+                    interruptedAt: new Date().toISOString(),
+                    recoveryDeadlineAt: attempt.recovery_deadline_at
+                });
+            } catch (markerError) {
+                console.error('Could not mirror interrupted attempt status:', markerError);
+            }
+        }
+        const due = await client.query(
+            `SELECT game_id, round_id, MIN(round_end_at) AS round_end_at
+             FROM game_round_joins
+             WHERE round_end_at IS NOT NULL AND round_end_at <= $1 AND status IN ('reserved', 'charged', 'joined')
+             GROUP BY game_id, round_id
+             ORDER BY MIN(round_end_at) ASC
+             LIMIT 50`,
+            [cutoff]
+        );
+        for (const dueRound of due.rows) {
+            await client.query('BEGIN');
+            await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [dueRound.game_id, dueRound.round_id]);
+            const existingResult = await client.query('SELECT id FROM game_round_results WHERE game_id = $1 AND round_id = $2', [dueRound.game_id, dueRound.round_id]);
+            if (existingResult.rows.length) { await client.query('COMMIT'); continue; }
+            const joinsResult = await client.query(
+                `SELECT id, game_id, round_id, user_id, username, entry_fee, game_name, round_started_at, round_end_at,
+                        settings_snapshot, prize_distribution_snapshot, status
+                 FROM game_round_joins WHERE game_id = $1 AND round_id = $2 ORDER BY user_id FOR UPDATE`,
+                [dueRound.game_id, dueRound.round_id]
+            );
+            const allJoins = joinsResult.rows;
+            if (!allJoins.length) { await client.query('COMMIT'); continue; }
+
+            // Recover a debit whose Firebase receipt succeeded before Neon status update.
+            for (const join of allJoins) {
+                if (join.status !== 'reserved') continue;
+                const receiptKey = join.game_id + '__' + join.round_id;
+                const receiptSnapshot = await firebaseDb.ref('users/' + join.user_id + '/gameJoinReceipts/' + receiptKey).once('value');
+                const receipt = receiptSnapshot.val();
+                if (receipt && String(receipt.joinId) === String(join.id)) {
+                    await client.query("UPDATE game_round_joins SET status = 'charged', charged_at = COALESCE(charged_at, NOW()) WHERE id = $1", [join.id]);
+                    join.status = 'charged';
+                } else {
+                    // A reservation without a wallet receipt was never charged; close it.
+                    await client.query("UPDATE game_round_joins SET status = 'failed' WHERE id = $1 AND status = 'reserved'", [join.id]);
+                    join.status = 'failed';
+                }
+            }
+            const chargedJoins = allJoins.filter(join => ['charged', 'joined'].includes(join.status));
+            if (!chargedJoins.length) { await client.query('COMMIT'); continue; }
+            // Finalize started-but-unfinished attempts as zero. Players who joined
+            // but never started are marked not_played and do not submit a score.
+            await client.query(
+                `UPDATE game_round_attempts
+                 SET status = CASE WHEN started_at IS NULL THEN 'not_played' ELSE 'unfinished_zero' END,
+                     score = CASE WHEN started_at IS NULL THEN NULL ELSE 0 END,
+                     finalized_at = NOW(),
+                     finalization_reason = CASE WHEN started_at IS NULL THEN 'round_closed_without_start' ELSE 'round_closed_unfinished' END
+                 WHERE game_id = $1 AND round_id = $2 AND status IN ('claimed', 'interrupted', 'expired')
+                   AND (round_end_at <= NOW() OR (status = 'interrupted' AND recovery_deadline_at <= NOW()))`,
+                [dueRound.game_id, dueRound.round_id]
+            );
+            const attemptsResult = await client.query(
+                `SELECT user_id, score, status, submitted_at FROM game_round_attempts
+                 WHERE game_id = $1 AND round_id = $2
+                   AND status IN ('submitted', 'score_pending', 'unfinished_zero')`,
+                [dueRound.game_id, dueRound.round_id]
+            );
+            const scores = new Map(attemptsResult.rows.map(row => [row.user_id, { score: Number(row.score), status: row.status }]));
+            const participants = chargedJoins.map(join => {
+                const attempt = scores.get(join.user_id);
+                return {
+                    uid: join.user_id, username: join.username || 'Player',
+                    score: attempt ? attempt.score : null,
+                    hasPlayed: Boolean(attempt),
+                    attemptStatus: attempt ? attempt.status : 'not_played',
+                    completedAt: attempt ? attempt.submitted_at : null
+                };
+            });
+            const first = chargedJoins[0];
+            const prizeSettings = first.prize_distribution_snapshot || {};
+            const settlement = calculateRoundSettlement({
+                entryFee: Number(first.entry_fee),
+                platformFeePercent: Number(prizeSettings.platformFee ?? 10),
+                distributionModel: prizeSettings.distributionModel || 'dynamic',
+                participationBonus: prizeSettings.participationBonus === true,
+                participationBonusCap: 50,
+                rankingDirection: first.settings_snapshot && first.settings_snapshot.scoreConfig && first.settings_snapshot.scoreConfig.rankingDirection,
+                tieBreaker: first.settings_snapshot && first.settings_snapshot.scoreConfig && first.settings_snapshot.scoreConfig.tieBreaker,
+                participants
+            });
+            const settingsSnapshot = {
+                roundSettings: first.settings_snapshot || {},
+                prizeDistribution: prizeSettings
+            };
+            await client.query(
+                `INSERT INTO game_round_results
+                    (game_id, round_id, game_name, started_at, ended_at, entry_fee, total_joined, total_played,
+                     total_collected, platform_fee, prize_pool, outcome, tie_rule, settings_snapshot,
+                     participants_snapshot, settlement_snapshot)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb, $16::jsonb)
+                 ON CONFLICT (game_id, round_id) DO NOTHING`,
+                [dueRound.game_id, dueRound.round_id, first.game_name || '', first.round_started_at, first.round_end_at,
+                    Number(first.entry_fee), settlement.totalJoined, settlement.totalPlayed, settlement.totalCollected,
+                    settlement.platformFee, settlement.prizePool, settlement.outcome, settlement.tieRule || 'shared-prize',
+                    JSON.stringify(settingsSnapshot), JSON.stringify(participants), JSON.stringify(settlement)]
+            );
+            for (const payout of settlement.payouts) {
+                const entries = [
+                    ['prize', Number(payout.prize || 0)],
+                    ['participation_bonus', Number(payout.participationBonus || 0)],
+                    ['refund', Number(payout.refund || 0)]
+                ];
+                for (const [entryType, amount] of entries) {
+                    if (amount <= 0) continue;
+                    const idempotencyKey = 'game:' + dueRound.game_id + ':' + dueRound.round_id + ':' + payout.uid + ':' + entryType;
+                    await client.query(
+                        `INSERT INTO game_round_settlement_entries
+                            (game_id, round_id, user_id, entry_type, amount, idempotency_key, metadata)
+                         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+                         ON CONFLICT (idempotency_key) DO NOTHING`,
+                        [dueRound.game_id, dueRound.round_id, payout.uid, entryType, amount, idempotencyKey, JSON.stringify(payout)]
+                    );
+                }
+            }
+            await client.query(
+                `INSERT INTO game_latest_round_results (game_id, round_id)
+                 VALUES ($1, $2)
+                 ON CONFLICT (game_id) DO UPDATE SET round_id = EXCLUDED.round_id, updated_at = NOW()
+                 WHERE (SELECT ended_at FROM game_round_results WHERE game_id = EXCLUDED.game_id AND round_id = EXCLUDED.round_id)
+                    >= (SELECT ended_at FROM game_round_results WHERE game_id = game_latest_round_results.game_id AND round_id = game_latest_round_results.round_id)`,
+                [dueRound.game_id, dueRound.round_id]
+            );
+            await client.query('COMMIT');
+            finalized.push({ gameId: dueRound.game_id, roundId: dueRound.round_id, outcome: settlement.outcome, joined: settlement.totalJoined, played: settlement.totalPlayed });
+        }
+        // Apply pending prize/refund/bonus entries. Firebase balance and its
+        // idempotency receipt are changed in one transaction, so retries cannot double-credit.
+        const pendingEntries = await pool.query(
+            `SELECT id, game_id, round_id, user_id, entry_type, amount, idempotency_key
+             FROM game_round_settlement_entries
+             WHERE status <> 'applied'
+             ORDER BY created_at ASC
+             LIMIT 200`
+        );
+        let walletEntriesApplied = 0;
+        let walletEntriesFailed = 0;
+        for (const entry of pendingEntries.rows) {
+            try {
+                await pool.query("UPDATE game_round_settlement_entries SET status = 'processing' WHERE id = $1 AND status <> 'applied'", [entry.id]);
+                let walletDecision;
+                const walletTransaction = await firebaseDb.ref('users/' + entry.user_id).transaction(current => {
+                    walletDecision = buildSettlementWalletUpdate(current, {
+                        idempotencyKey: entry.idempotency_key,
+                        entryId: entry.id,
+                        amount: Number(entry.amount),
+                        entryType: entry.entry_type,
+                        gameId: entry.game_id,
+                        roundId: entry.round_id
+                    });
+                    if (walletDecision.status === 'applied') return walletDecision.user;
+                    if (walletDecision.status === 'already-applied') return current;
+                    return;
+                }, undefined, false);
+                const walletUser = walletTransaction.snapshot.val() || {};
+                const receipt = walletUser.gameSettlementReceipts?.[entry.idempotency_key];
+                if (receipt && String(receipt.entryId) === String(entry.id)) {
+                    await pool.query(
+                        "UPDATE game_round_settlement_entries SET status = 'applied', applied_at = COALESCE(applied_at, NOW()) WHERE id = $1",
+                        [entry.id]
+                    );
+                    walletEntriesApplied++;
+                } else {
+                    await pool.query(
+                        "UPDATE game_round_settlement_entries SET status = 'failed', metadata = metadata || $2::jsonb WHERE id = $1",
+                        [entry.id, JSON.stringify({ lastError: walletDecision?.status || 'wallet-receipt-missing' })]
+                    );
+                    walletEntriesFailed++;
+                }
+            } catch (walletError) {
+                console.error('Game settlement wallet entry failed:', entry.id, walletError);
+                try {
+                    await pool.query(
+                        "UPDATE game_round_settlement_entries SET status = 'failed', metadata = metadata || $2::jsonb WHERE id = $1",
+                        [entry.id, JSON.stringify({ lastError: 'wallet-transaction-error' })]
+                    );
+                } catch (_) {}
+                walletEntriesFailed++;
+            }
+        }
+        await pool.query(
+            `UPDATE game_round_results AS result
+             SET settlement_status = CASE
+                    WHEN EXISTS (
+                        SELECT 1 FROM game_round_settlement_entries AS entry
+                        WHERE entry.game_id = result.game_id AND entry.round_id = result.round_id AND entry.status = 'failed'
+                    ) THEN 'failed'
+                    WHEN EXISTS (
+                        SELECT 1 FROM game_round_settlement_entries AS entry
+                        WHERE entry.game_id = result.game_id AND entry.round_id = result.round_id AND entry.status <> 'applied'
+                    ) THEN 'processing'
+                    ELSE 'settled'
+                 END,
+                 settled_at = CASE
+                    WHEN NOT EXISTS (
+                        SELECT 1 FROM game_round_settlement_entries AS entry
+                        WHERE entry.game_id = result.game_id AND entry.round_id = result.round_id AND entry.status <> 'applied'
+                    ) THEN COALESCE(result.settled_at, NOW())
+                    ELSE result.settled_at
+                 END
+             WHERE result.settlement_status IN ('pending', 'processing', 'failed')`
+        );
+        const walletEntriesPending = Math.max(0, pendingEntries.rows.length - walletEntriesApplied - walletEntriesFailed);
+        return res.json({
+            processed: finalized.length,
+            results: finalized,
+            walletEntriesApplied,
+            walletEntriesFailed,
+            walletEntriesPending,
+            walletCreditsApplied: walletEntriesFailed === 0 && walletEntriesPending === 0
+        });
+    } catch (error) {
+        try { await client.query('ROLLBACK'); } catch (_) {}
+        console.error('Game round finalization failed:', error);
+        return res.status(503).json({ error: 'Game round finalization failed; retry the worker safely.' });
+    } finally {
+        client.release();
+    }
+});
+app.post('/api/games/:gameId/rounds/:roundId/attempt', requireFirebaseUser, async (req, res) => {
+    const { gameId, roundId } = req.params;
+    const uid = req.authUser.uid;
+    try {
+        const { game, round, now } = await readAuthoritativeGameRound(gameId);
+        if (game.status !== 'active' || round.settings.enabled === false) {
+            return res.status(403).json({ error: 'This game is not accepting competition attempts' });
+        }
+        if (round.roundId !== roundId) return res.status(409).json({ code: 'ROUND_CHANGED', error: 'This is not the current round' });
+        if (!round.isOpen || now >= round.endTimeMs) return res.status(410).json({ code: 'ROUND_ENDED', error: 'The round has ended' });
+
+        const playerRef = firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid);
+        const playerSnapshot = await playerRef.once('value');
+        if (!playerSnapshot.exists()) return res.status(403).json({ error: 'Join this round before starting a competition attempt' });
+        const player = playerSnapshot.val() || {};
+        if (player.hasPlayed === true || player.attemptClaimed === true) return res.status(409).json({ code: 'ATTEMPT_ALREADY_USED', error: 'Your competition attempt has already been used or claimed' });
+
+        const attemptToken = createAttemptToken();
+        const tokenHash = hashAttemptToken(attemptToken);
+        const graceSeconds = getGameScoreSubmissionGraceSeconds();
+        const tokenExpiresAt = new Date(round.endTimeMs + graceSeconds * 1000).toISOString();
+        const inserted = await pool.query(
+            `INSERT INTO game_round_attempts
+                (game_id, round_id, user_id, attempt_token_hash, round_end_at, token_expires_at)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (game_id, round_id, user_id) DO NOTHING
+             RETURNING id, token_expires_at`,
+            [gameId, roundId, uid, tokenHash, round.endTime, tokenExpiresAt]
+        );
+        if (!inserted.rows.length) {
+            return res.status(409).json({ code: 'ATTEMPT_ALREADY_USED', error: 'Your competition attempt has already been claimed for this round' });
+        }
+        // This field is only a UI indicator; the Neon unique constraint is the security boundary.
+        try {
+            await playerRef.update({
+                attemptClaimed: true,
+                claimedAttemptId: String(inserted.rows[0].id),
+                attemptClaimedAt: new Date(now).toISOString()
+            });
+        } catch (markerError) {
+            console.error('Could not update the player attempt indicator:', markerError);
+        }
+        return res.status(201).json({
+            attemptId: String(inserted.rows[0].id), attemptToken,
+            roundId, expiresAt: inserted.rows[0].token_expires_at
+        });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+        console.error('Unable to claim game attempt:', error);
+        return res.status(503).json({ error: 'Unable to claim a competition attempt. Ensure the game attempt migration is applied.' });
+    }
+});
+
+app.post('/api/games/:gameId/rounds/:roundId/attempt/start', requireFirebaseUser, async (req, res) => {
+    const { gameId, roundId } = req.params;
+    const uid = req.authUser.uid;
+    let tokenHash;
+    try { tokenHash = hashAttemptToken(req.body && req.body.attemptToken); }
+    catch (_) { return res.status(401).json({ error: 'A valid attempt token is required' }); }
+    try {
+        const { round, now } = await readAuthoritativeGameRound(gameId);
+        if (round.roundId !== roundId) return res.status(409).json({ code: 'ROUND_CHANGED', error: 'This is not the current round' });
+        if (!round.isOpen || now >= round.endTimeMs) return res.status(410).json({ code: 'ROUND_ENDED', error: 'The round has ended' });
+        const updated = await pool.query(
+            `UPDATE game_round_attempts
+             SET started_at = COALESCE(started_at, NOW()),
+                 status = 'claimed', interrupted_at = NULL, recovery_deadline_at = NULL,
+                 last_heartbeat_at = NOW()
+             WHERE game_id = $1 AND round_id = $2 AND user_id = $3
+               AND attempt_token_hash = $4
+               AND (status = 'claimed' OR (status = 'interrupted' AND recovery_deadline_at > NOW()))
+               AND round_end_at > NOW()
+             RETURNING id, started_at`,
+            [gameId, roundId, uid, tokenHash]
+        );
+        if (!updated.rows.length) return res.status(409).json({ error: 'Attempt is not available to start' });
+        await pool.query(
+            `UPDATE game_round_attempts
+             SET last_heartbeat_at = NOW(), status = 'claimed'
+             WHERE id = $1`,
+            [updated.rows[0].id]
+        );
+        await firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid).update({
+            attemptStartedAt: updated.rows[0].started_at,
+            attemptClaimed: true
+        });
+        return res.json({ started: true, startedAt: updated.rows[0].started_at });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+        console.error('Unable to mark game attempt as started:', error);
+        return res.status(503).json({ error: 'Unable to confirm attempt start' });
+    }
+});
+
+
+app.post('/api/games/:gameId/rounds/:roundId/attempt/heartbeat', requireFirebaseUser, async (req, res) => {
+    const { gameId, roundId } = req.params;
+    const uid = req.authUser.uid;
+    let tokenHash;
+    try { tokenHash = hashAttemptToken(req.body && req.body.attemptToken); }
+    catch (_) { return res.status(401).json({ error: 'A valid attempt token is required' }); }
+    try {
+        const { round, now } = await readAuthoritativeGameRound(gameId);
+        const result = await pool.query(
+            `UPDATE game_round_attempts
+             SET last_heartbeat_at = NOW()
+             WHERE game_id = $1 AND round_id = $2 AND user_id = $3
+               AND attempt_token_hash = $4 AND started_at IS NOT NULL
+               AND status IN ('claimed', 'interrupted')
+               AND round_end_at > NOW()
+               AND (status <> 'interrupted' OR recovery_deadline_at > NOW())
+             RETURNING id, status, round_end_at, recovery_deadline_at`,
+            [gameId, roundId, uid, tokenHash]
+        );
+        if (!result.rows.length) return res.status(409).json({ code: 'ATTEMPT_NOT_RECOVERABLE', error: 'Attempt is not active or its recovery window has expired' });
+        if (round.roundId !== roundId || !round.isOpen || now >= round.endTimeMs) {
+            return res.status(410).json({ code: 'ROUND_ENDED', error: 'The round has ended; recovery cannot extend its deadline' });
+        }
+        return res.json({ heartbeat: true, attemptId: String(result.rows[0].id), roundDeadline: result.rows[0].round_end_at });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+        console.error('Game attempt heartbeat failed:', error);
+        return res.status(503).json({ error: 'Unable to update gameplay heartbeat' });
+    }
+});
+
+app.post('/api/games/:gameId/rounds/:roundId/attempt/interrupted', requireFirebaseUser, async (req, res) => {
+    const { gameId, roundId } = req.params;
+    const uid = req.authUser.uid;
+    let tokenHash;
+    try { tokenHash = hashAttemptToken(req.body && req.body.attemptToken); }
+    catch (_) { return res.status(401).json({ error: 'A valid attempt token is required' }); }
+    try {
+        const result = await pool.query(
+            `UPDATE game_round_attempts
+             SET status = 'interrupted',
+                 interrupted_at = COALESCE(interrupted_at, NOW()),
+                 recovery_deadline_at = LEAST(round_end_at, COALESCE(recovery_deadline_at, NOW() + INTERVAL '2 minutes'))
+             WHERE game_id = $1 AND round_id = $2 AND user_id = $3
+               AND attempt_token_hash = $4 AND started_at IS NOT NULL
+               AND status IN ('claimed', 'interrupted')
+               AND round_end_at > NOW()
+             RETURNING id, recovery_deadline_at, round_end_at`,
+            [gameId, roundId, uid, tokenHash]
+        );
+        if (!result.rows.length) return res.status(409).json({ code: 'ATTEMPT_NOT_RECOVERABLE', error: 'Attempt cannot enter recovery' });
+        await firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid).update({
+            attemptStatus: 'interrupted',
+            interruptedAt: new Date().toISOString(),
+            recoveryDeadlineAt: result.rows[0].recovery_deadline_at
+        });
+        return res.json({ interrupted: true, attemptId: String(result.rows[0].id), recoveryDeadline: result.rows[0].recovery_deadline_at, roundDeadline: result.rows[0].round_end_at });
+    } catch (error) {
+        console.error('Unable to mark attempt interrupted:', error);
+        return res.status(503).json({ error: 'Unable to preserve interrupted attempt' });
+    }
+});
+
+app.post('/api/games/:gameId/rounds/:roundId/attempt/resume', requireFirebaseUser, async (req, res) => {
+    const { gameId, roundId } = req.params;
+    const uid = req.authUser.uid;
+    let tokenHash;
+    try { tokenHash = hashAttemptToken(req.body && req.body.attemptToken); }
+    catch (_) { return res.status(401).json({ error: 'A valid attempt token is required' }); }
+    try {
+        const { round, now } = await readAuthoritativeGameRound(gameId);
+        if (round.roundId !== roundId || !round.isOpen || now >= round.endTimeMs) {
+            return res.status(410).json({ code: 'ROUND_ENDED', error: 'The round has ended; recovery cannot extend its deadline' });
+        }
+        const result = await pool.query(
+            `UPDATE game_round_attempts
+             SET status = 'claimed', interrupted_at = NULL, recovery_deadline_at = NULL,
+                 last_heartbeat_at = NOW()
+             WHERE game_id = $1 AND round_id = $2 AND user_id = $3
+               AND attempt_token_hash = $4 AND started_at IS NOT NULL
+               AND status = 'interrupted' AND recovery_deadline_at > NOW()
+               AND round_end_at > NOW()
+             RETURNING id, started_at, round_end_at`,
+            [gameId, roundId, uid, tokenHash]
+        );
+        if (!result.rows.length) return res.status(409).json({ code: 'RECOVERY_EXPIRED', error: 'The two-minute recovery window has expired or this attempt is no longer recoverable' });
+        await firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid).update({
+            attemptStatus: 'active',
+            interruptedAt: null,
+            recoveryDeadlineAt: null
+        });
+        return res.json({ resumed: true, sameAttempt: true, attemptId: String(result.rows[0].id), startedAt: result.rows[0].started_at, roundDeadline: result.rows[0].round_end_at });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+        console.error('Unable to resume game attempt:', error);
+        return res.status(503).json({ error: 'Unable to resume the original attempt' });
+    }
+});
+
+app.post('/api/games/:gameId/rounds/:roundId/score', requireFirebaseUser, async (req, res) => {
+    const { gameId, roundId } = req.params;
+    const uid = req.authUser.uid;
+    const score = req.body && req.body.score;
+    const attemptToken = req.body && req.body.attemptToken;
+    let scoreValueType = 'integer';
+    try {
+        const gameSnapshot = await firebaseDb.ref('games/' + gameId + '/scoreConfig').once('value');
+        const scoreConfig = gameSnapshot.val() || {};
+        scoreValueType = ['integer', 'decimal', 'duration_ms'].includes(scoreConfig.valueType) ? scoreConfig.valueType : 'integer';
+    } catch (_) {}
+    if (!isValidCompetitionScore(score, scoreValueType === 'decimal' ? 'decimal' : 'integer')) {
+        return res.status(400).json({ error: 'Score does not match the configured non-negative score type or allowed range' });
+    }
+    let tokenHash;
+    try { tokenHash = hashAttemptToken(attemptToken); }
+    catch (_) { return res.status(401).json({ error: 'A valid attempt token is required' }); }
+
+    let client;
+    let attempt;
+    try {
+        client = await pool.connect();
+        await client.query('BEGIN');
+        // Serialize score acceptance with the round finalizer for this game+round.
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [gameId, roundId]);
+        const found = await client.query(
+            `SELECT id, game_id, round_id, user_id, attempt_token_hash, round_end_at, token_expires_at, started_at, status, score
+             FROM game_round_attempts
+             WHERE game_id = $1 AND round_id = $2 AND user_id = $3
+             FOR UPDATE`,
+            [gameId, roundId, uid]
+        );
+        if (!found.rows.length || found.rows[0].attempt_token_hash !== tokenHash) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: 'Attempt token does not match this player and round' });
+        }
+        attempt = found.rows[0];
+        if (!hasAttemptStarted(attempt)) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'The server has not confirmed that this competition attempt started.' });
+        }
+        if (attempt.status === 'submitted') {
+            if (Number(attempt.score) !== score) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({ error: 'A different final score was already submitted for this attempt' });
+            }
+            await client.query('COMMIT');
+            return res.json({ saved: true, idempotent: true, score, attemptId: String(attempt.id) });
+        }
+        if (!['claimed', 'score_pending'].includes(attempt.status)) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'This attempt can no longer submit a score' });
+        }
+        if (attempt.status === 'claimed' && Date.now() > new Date(attempt.token_expires_at).getTime()) {
+            await client.query("UPDATE game_round_attempts SET status = 'expired' WHERE id = $1", [attempt.id]);
+            await client.query('COMMIT');
+            return res.status(410).json({ error: 'The score submission window has expired' });
+        }
+        if (attempt.status === 'score_pending' && Number(attempt.score) !== score) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'A different final score is already being processed' });
+        }
+        const finalizedResult = await client.query(
+            'SELECT 1 FROM game_round_results WHERE game_id = $1 AND round_id = $2',
+            [gameId, roundId]
+        );
+        if (finalizedResult.rows.length) {
+            if (attempt.status === 'score_pending' && Number(attempt.score) === score) {
+                await client.query('COMMIT');
+                return res.json({ saved: true, idempotent: true, score, attemptId: String(attempt.id) });
+            }
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'This round has already been finalized' });
+        }
+        if (attempt.status === 'claimed') {
+            await client.query("UPDATE game_round_attempts SET status = 'score_pending', score = $2 WHERE id = $1", [attempt.id, score]);
+        }
+        await client.query('COMMIT');
+    } catch (error) {
+        try { await client.query('ROLLBACK'); } catch (_) {}
+        console.error('Unable to prepare game score receipt:', error);
+        return res.status(503).json({ error: 'Unable to prepare the score receipt' });
+    } finally {
+        if (client) client.release();
+    }
+
+    try {
+        const playerRef = firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid);
+        const submittedAt = new Date().toISOString();
+        const transaction = await playerRef.transaction(current => {
+            if (!current) return;
+            if (String(current.scoreAttemptId || '') === String(attempt.id)) return current;
+            if (current.hasPlayed === true) return;
+            return {
+                ...current, score, bestScore: score, lastScore: score, hasPlayed: true, attempts: 1,
+                scoreAttemptId: String(attempt.id), attemptClaimed: false, lastPlayedAt: submittedAt
+            };
+        });
+        const storedPlayer = transaction.snapshot.val() || {};
+        if (!transaction.committed && String(storedPlayer.scoreAttemptId || '') !== String(attempt.id)) {
+            await pool.query("UPDATE game_round_attempts SET status = 'rejected' WHERE id = $1", [attempt.id]);
+            return res.status(409).json({ error: 'The joined player record is not eligible for this attempt' });
+        }
+        await pool.query(
+            `UPDATE game_round_attempts SET status = 'submitted', submitted_at = COALESCE(submitted_at, NOW()) WHERE id = $1`,
+            [attempt.id]
+        );
+        return res.json({ saved: true, idempotent: false, score, attemptId: String(attempt.id) });
+    } catch (error) {
+        console.error('Unable to finalize game score receipt:', error);
+        // Keep score_pending so the same token+score can safely retry.
+        return res.status(503).json({ error: 'Score is pending confirmation. Retry the same submission.' });
+    }
+});
+
+
+
+app.get('/api/games/:gameId/current-round', async (req, res) => {
+    try {
+        if (!firebaseDb) {
+            return res.status(503).json({ error: 'Game round service is unavailable' });
+        }
+
+        // Required for a safe rollout: keep the in-progress legacy round ID
+        // until its end, then issue canonical game+timestamp IDs.
+        const cutoverAt = process.env.GAME_ROUND_ID_CUTOVER_AT;
+        if (!cutoverAt || !Number.isFinite(Date.parse(cutoverAt))) {
+            return res.status(503).json({
+                error: 'Game round clock is not configured',
+                requiredConfiguration: 'GAME_ROUND_ID_CUTOVER_AT'
+            });
+        }
+
+        const gameId = req.params.gameId;
+        const snapshot = await firebaseDb.ref('games/' + gameId).once('value');
+        if (!snapshot.exists()) {
+            return res.status(404).json({ error: 'Game not found' });
+        }
+
+        const game = snapshot.val() || {};
+        const serverNow = Date.now();
+        const round = resolveGameRound({
+            gameId,
+            game,
+            now: serverNow,
+            legacyIdCutoverAt: cutoverAt
+        });
+
+        return res.json({
+            ...round,
+            serverTime: new Date(serverNow).toISOString()
+        });
+    } catch (error) {
+        console.error('Error resolving current game round:', error);
+        return res.status(500).json({ error: 'Unable to resolve current game round' });
+    }
+});
+
+
+
+rizeWon, players.rows[i].id]
                 );
             }
         }
