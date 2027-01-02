@@ -590,7 +590,7 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
                      score = CASE WHEN started_at IS NULL THEN NULL ELSE 0 END,
                      finalized_at = NOW(),
                      finalization_reason = CASE WHEN started_at IS NULL THEN 'round_closed_without_start' ELSE 'round_closed_unfinished' END
-                 WHERE game_id = $1 AND round_id = $2 AND status IN ('claimed', 'interrupted')
+                 WHERE game_id = $1 AND round_id = $2 AND status IN ('claimed', 'interrupted', 'expired')
                    AND (round_end_at <= NOW() OR (status = 'interrupted' AND recovery_deadline_at <= NOW()))`,
                 [dueRound.game_id, dueRound.round_id]
             );
