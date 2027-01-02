@@ -523,8 +523,14 @@
                 `;
             });
 
+            // The embedded game may be served from assets.shoragames.org (or another
+            // Admin-configured origin). Tell it the exact wrapper origin so its
+            // postMessage handshake does not incorrectly target its own asset origin.
+            const iframeUrl = new URL(configuredGameUrl);
+            iframeUrl.searchParams.set('shoraParentOrigin', window.location.origin);
+
             // Set the source only after load/error handlers are attached.
-            iframe.src = configuredGameUrl;
+            iframe.src = iframeUrl.href;
 
             // Start timer
             startTimer();
