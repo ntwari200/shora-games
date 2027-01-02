@@ -140,7 +140,8 @@ var deathAnimation = function(){
             //alert("您在 " + "Hard" + " 模式中取得 " + score + " 分，右上角分享成绩到朋友圈吧~");
         }
     }
-	ctx.drawImage(ready, width / 2 - 57, height / 2 + 10);
+	// In competition, the replay control disappears permanently after the one attempt ends.
+	if(isShoraDemo || !shoraGameOverReported) ctx.drawImage(ready, width / 2 - 57, height / 2 + 10);
 	maxScore = Math.max(maxScore, score);
 }
 
