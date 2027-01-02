@@ -19,6 +19,8 @@ on:
       - "backend/game-join-wallet.js"
       - "backend/game-join-wallet.test.js"
       - "backend/migrations/20261231_game_round_joins.sql"
+      - "backend/migrations/20270101_game_attempt_status_lifecycle.sql"
+      - "backend/migrations/20270101_game_attempt_recovery.sql"
       - "backend/game-settlement-wallet.js"
       - "backend/game-settlement-wallet.test.js"
   push:
