@@ -3,7 +3,7 @@ const cors = require('cors');
 const { Pool } = require('pg');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
-const { resolveGameRound } = require('./game-round-clock');
+const { resolveGameRound, resolveLegacyGameRound } = require('./game-round-clock');
 const { createAttemptToken, hashAttemptToken, isValidCompetitionScore, hasAttemptStarted } = require('./game-attempts');
 const { buildGameJoinWalletUpdate } = require('./game-join-wallet');
 const { calculateRoundSettlement } = require('./round-settlement');
@@ -222,24 +222,47 @@ function getGameScoreSubmissionGraceSeconds() {
     return Number.isFinite(value) ? Math.max(0, Math.min(60, value)) : 15;
 }
 
-function getGameRoundCutoverAt() {
-    const value = process.env.GAME_ROUND_ID_CUTOVER_AT;
-    return value && Number.isFinite(Date.parse(value)) ? value : null;
-}
-
 async function readAuthoritativeGameRound(gameId) {
     if (!firebaseDb) throw Object.assign(new Error('Game round service is unavailable'), { statusCode: 503 });
-    const cutoverAt = getGameRoundCutoverAt();
-    if (!cutoverAt) throw Object.assign(new Error('Game round clock is not configured'), { statusCode: 503 });
     const snapshot = await firebaseDb.ref('games/' + gameId).once('value');
     if (!snapshot.exists()) throw Object.assign(new Error('Game not found'), { statusCode: 404 });
     const game = snapshot.val() || {};
     const now = Date.now();
-    const round = resolveGameRound({ gameId, game, now, legacyIdCutoverAt: cutoverAt });
-    return { game, round, now };
+    const legacy = resolveLegacyGameRound({ gameId, game, now });
+    await pool.query(
+        'INSERT INTO game_round_clock_state (game_id, legacy_cutover_at, schedule_anchor_at, next_round_number) VALUES ($1, $2, $2, $3) ON CONFLICT (game_id) DO NOTHING',
+        [gameId, legacy.endTime, legacy.roundNumber + 1]
+    );
+    const stateResult = await pool.query(
+        'SELECT legacy_cutover_at, schedule_anchor_at, next_round_number, break_until, previous_round_id, previous_round_number, previous_round_start_at, previous_round_end_at FROM game_round_clock_state WHERE game_id = $1',
+        [gameId]
+    );
+    if (!stateResult.rows.length) throw Object.assign(new Error('Per-game round clock state could not be initialized'), { statusCode: 503 });
+    const state = stateResult.rows[0];
+    const previousRound = state.previous_round_id ? { roundId: state.previous_round_id, roundNumber: Number(state.previous_round_number || 0), startTime: state.previous_round_start_at } : null;
+    const round = resolveGameRound({
+        gameId, game, now, legacyIdCutoverAt: state.legacy_cutover_at,
+        scheduleState: { scheduleAnchorAt: state.schedule_anchor_at, nextRoundNumber: Number(state.next_round_number), breakUntil: state.break_until, previousRound }
+    });
+    return { game, round, now, clockState: state };
 }
 
 
+app.get('/api/games/:gameId/current-round', async (req, res) => {
+    try {
+        const { game, round, now } = await readAuthoritativeGameRound(req.params.gameId);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.json({ gameId: req.params.gameId, roundId: round.roundId, roundNumber: round.roundNumber,
+            startTime: round.startTime, endTime: round.endTime, nextStartTime: round.nextStartTime || null,
+            status: round.status, isOpen: round.isOpen, serverTime: new Date(now).toISOString(),
+            settings: round.settings, prizeDistribution: round.prizeDistribution,
+            gameStatus: game.status || (game.isActive === true ? 'active' : 'inactive') });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+        console.error('Unable to resolve current game round:', error);
+        return res.status(503).json({ error: 'Current game round is temporarily unavailable' });
+    }
+});
 
 app.get('/api/games/catalog', async (req, res) => {
     if (!firebaseDb) return res.status(503).json({ success: false, error: 'Game catalogue is unavailable' });
