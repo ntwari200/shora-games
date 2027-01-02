@@ -13,6 +13,8 @@ var wxData;
 var shoraAttemptStarted = false;
 var shoraGameOverReported = false;
 var isShoraDemo = false;
+var shoraRoundClosed = false;
+var shoraCompetitionTerminal = false;
 
 // Report game lifecycle events to the same-origin Shora wrapper.
 var sendShoraGameEvent = function(type){
@@ -27,8 +29,10 @@ var sendShoraGameEvent = function(type){
 };
 
 var reportShoraGameOver = function(){
-	if(!shoraAttemptStarted || shoraGameOverReported) return;
+	if(isShoraDemo || !shoraAttemptStarted || shoraGameOverReported) return;
 	shoraGameOverReported = true;
+	shoraCompetitionTerminal = true;
+	if(animation) { clearInterval(animation); animation = null; }
 	sendShoraGameEvent('gameOver');
 };
 
@@ -274,8 +278,9 @@ var anim = function(){
 }
 
 var jump = function(){
+	// A competition attempt is single-use. Ignore every input after Game Over or round closure.
+	if(!isShoraDemo && (shoraRoundClosed || shoraCompetitionTerminal || (shoraAttemptStarted && shoraGameOverReported))) return;
 	if(death){
-		if(shoraAttemptStarted && shoraGameOverReported && !isShoraDemo) return;
 		dist = 0;
 		birdY = (height - 112) / 2;
 		birdF = 0;
@@ -292,6 +297,7 @@ var jump = function(){
 			pipes.push(Math.floor(Math.random() * (height - 300 - delta) + 10));
 			pipesDir.push((Math.random() > 0.5));
 		}
+		if(!isShoraDemo && shoraAttemptStarted) return;
 		shoraAttemptStarted = true;
 		shoraGameOverReported = false;
 		sendShoraGameEvent('gameStarted');
@@ -307,14 +313,19 @@ window.addEventListener('message', function(event){
 	if(!data || typeof data !== 'object') return;
 	if(data.type === 'init'){
 		isShoraDemo = data.isDemo === true;
+		shoraRoundClosed = false;
+		shoraCompetitionTerminal = false;
 		return;
 	}
 	if(data.type === 'roundTimeout'){
-		if(isShoraDemo || !shoraAttemptStarted || shoraGameOverReported) return;
-		if(animation) clearInterval(animation);
-		death = 1;
-		reportShoraGameOver();
-		drawCanvas();
+		if(isShoraDemo) return;
+		shoraRoundClosed = true;
+		if(animation) { clearInterval(animation); animation = null; }
+		if(shoraAttemptStarted && !shoraGameOverReported){
+			death = 1;
+			reportShoraGameOver();
+			drawCanvas();
+		}
 		return;
 	}
 	if(data.type === 'restart'){
