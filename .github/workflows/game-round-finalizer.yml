@@ -1,0 +1,39 @@
+name: Finalize expired game rounds
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  finalize:
+    # Manual recovery only. The always-on Render worker provides the
+    # low-latency production polling required for 5/10-second breaks.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate worker configuration
+        env:
+          API_URL: ${{ secrets.SHORA_GAME_ROUND_API_URL }}
+          WORKER_SECRET: ${{ secrets.SHORA_GAME_ROUND_WORKER_SECRET }}
+        run: |
+          test -n "$API_URL" || { echo "Missing SHORA_GAME_ROUND_API_URL"; exit 1; }
+          test -n "$WORKER_SECRET" || { echo "Missing SHORA_GAME_ROUND_WORKER_SECRET"; exit 1; }
+          case "$API_URL" in
+            https://*) ;;
+            *) echo "API URL must use HTTPS"; exit 1 ;;
+          esac
+          test "${#WORKER_SECRET}" -ge 32 || { echo "Worker secret must be at least 32 characters"; exit 1; }
+
+      - name: Finalize due rounds
+        env:
+          API_URL: ${{ secrets.SHORA_GAME_ROUND_API_URL }}
+          WORKER_SECRET: ${{ secrets.SHORA_GAME_ROUND_WORKER_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --retry 2 --retry-delay 5 --max-time 90 \
+            -X POST "${API_URL%/}/api/internal/game-rounds/finalize" \
+            -H "x-shora-worker-secret: $WORKER_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{}'

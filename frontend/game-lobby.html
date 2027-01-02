@@ -129,6 +129,46 @@
             .user-nav-link span { font-size: 0.6rem; }
         }
 
+        /* ===== ANIMATED ROUND RESULTS ===== */
+        .round-results-panel {
+            margin: 22px 0 28px;
+            padding: 20px;
+            border: 1px solid rgba(0,191,255,0.22);
+            border-radius: 18px;
+            background: linear-gradient(135deg, rgba(9,28,48,0.96), rgba(7,17,31,0.98));
+            box-shadow: 0 16px 42px rgba(0,0,0,0.28);
+            overflow: hidden;
+        }
+        .round-results-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
+        .round-results-heading h2 { color:var(--text); font-size:1.25rem; margin:4px 0; }
+        .round-results-heading p { color:var(--muted); font-size:0.78rem; }
+        .results-kicker { color:var(--primary); font-size:0.62rem; font-weight:800; letter-spacing:2px; }
+        .round-results-actions { display:flex; gap:8px; flex-wrap:wrap; }
+        .results-history-btn { border:1px solid rgba(0,191,255,0.35); color:#d9f5ff; background:rgba(0,191,255,0.08); padding:9px 13px; border-radius:9px; cursor:pointer; font-size:0.72rem; font-weight:700; }
+        .results-history-btn:hover { background:rgba(0,191,255,0.18); }
+        .latest-round-result { animation:resultsPanelIn .55s ease both; }
+        .results-summary { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; padding:12px 14px; border-radius:12px; background:rgba(0,191,255,0.07); }
+        .results-summary strong { color:#fff; font-size:0.88rem; }
+        .results-summary span { color:var(--muted); font-size:0.68rem; }
+        .results-outcome { color:var(--success) !important; font-weight:800; }
+        .results-table-wrap { overflow-x:auto; border-radius:12px; border:1px solid rgba(255,255,255,0.08); }
+        .results-table { width:100%; border-collapse:collapse; min-width:560px; }
+        .results-table th { text-align:left; color:#8ea8be; background:rgba(255,255,255,0.035); font-size:0.64rem; letter-spacing:1px; padding:11px 12px; }
+        .results-table td { color:#e9f4ff; padding:12px; border-top:1px solid rgba(255,255,255,0.055); font-size:0.76rem; }
+        .results-table tr { animation:resultsRowIn .45s ease both; }
+        .results-table tr:first-child td { color:#ffe58a; }
+        .results-rank { font-weight:900; white-space:nowrap; }
+        .results-reward { color:var(--success) !important; font-weight:800; white-space:nowrap; }
+        .results-empty { padding:24px 12px; text-align:center; color:var(--muted); font-size:0.78rem; }
+        .round-results-history { margin-top:14px; display:grid; gap:8px; }
+        .history-round-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 12px; background:rgba(255,255,255,0.035); border:1px solid rgba(255,255,255,0.06); border-radius:10px; animation:resultsRowIn .35s ease both; }
+        .history-round-row strong { color:#eaf6ff; font-size:0.75rem; }
+        .history-round-row span { color:var(--muted); font-size:0.65rem; }
+        .history-round-row button { border:0; border-radius:7px; padding:7px 10px; background:rgba(0,191,255,0.13); color:#c8f3ff; cursor:pointer; font-size:0.65rem; font-weight:800; }
+        @keyframes resultsPanelIn { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+        @keyframes resultsRowIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+        @media (max-width:600px) { .round-results-panel { padding:14px; } .round-results-heading h2 { font-size:1.05rem; } }
+
         /* ===== CONTAINER ===== */
         .container { max-width: 1280px; margin: 0 auto; padding: 16px 16px 40px; position: relative; z-index: 2; }
 
@@ -536,7 +576,7 @@
                 </span>
                 <span class="balance-display">
                     <i class="fas fa-coins"></i>
-                    <span id="balanceDisplay">0</span> RWF
+                    <span id="balanceDisplay">0</span> TEST_CREDIT
                 </span>
                 <button class="logout-btn" id="logoutBtn">
                     <i class="fas fa-sign-out-alt"></i> <span class="logout-text">Logout</span>
@@ -599,6 +639,24 @@
         </div>
 
         <!-- ===== GAME GRID ===== -->
+        <section class="round-results-panel" id="roundResultsPanel" aria-live="polite">
+            <div class="round-results-heading">
+                <div>
+                    <div class="results-kicker">SHORA GAMES · LIVE HISTORY</div>
+                    <h2>🏆 Latest Round Results</h2>
+                    <p id="roundResultsSubtitle">Completed round results will appear here automatically.</p>
+                </div>
+                <div class="round-results-actions">
+                    <button type="button" id="roundHistoryToggle" class="results-history-btn">Previous rounds</button>
+                    <button type="button" id="roundResultsLatestBtn" class="results-history-btn" hidden>Back to latest</button>
+                </div>
+            </div>
+            <div id="latestRoundResult" class="latest-round-result">
+                <div class="results-empty">Waiting for the first completed round...</div>
+            </div>
+            <div id="roundResultsHistory" class="round-results-history" hidden></div>
+        </section>
+
         <div id="gameGrid" class="game-grid">
             <div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--muted);">
                 <div class="loading-spinner" style="display:inline-block;width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top:3px solid var(--primary);border-radius:50%;animation:spin 0.8s linear infinite;"></div>
@@ -660,10 +718,24 @@
         let userJoinedRounds = {};
         let countdownIntervals = {};
         let roundPlayerCounts = {};
+        let roundPlayerRecords = {};
         let roundPlayerSubscriptions = {};
+        let attemptTokens = {};
+        let attemptHeartbeatTimers = {};
+        let interruptedAttemptKeys = {};
         let gamesListenerUnsubscribe = null;
         let latestGamesSnapshot = {};
         let activeGameWindow = null;
+        // Competition round identity comes only from the main backend.
+        const GAME_ROUND_API_BASE = 'https://shora-games-api.onrender.com/api';
+        let authoritativeRounds = {};
+        let serverClockOffsetMs = 0;
+        let roundRefreshTimer = null;
+        let roundRefreshInFlight = false;
+        let roundResultsGameId = null;
+        let roundResultsPollTimer = null;
+        let latestRoundResultCache = null;
+        let selectedArchivedRoundId = null;
 
         // ========================================
         // AUTH STATE
@@ -686,21 +758,29 @@
 
         async function loadUserData(uid) {
             try {
-                const userRef = ref(db, `users/${uid}`);
-                const snapshot = await get(userRef);
-                if (snapshot.exists()) {
-                    const data = snapshot.val();
-                    userData = {
-                        balance: data.balance || 0,
-                        username: data.username || 'Player',
-                        email: data.email || '',
-                        phone: data.phone || ''
-                    };
+                if (!currentUser || currentUser.uid !== uid) throw new Error('Player session is unavailable');
+                const idToken = await currentUser.getIdToken();
+                const response = await fetch(GAME_ROUND_API_BASE + '/users/profile', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + idToken, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || !result.success || !result.profile) {
+                    throw new Error(result.error || 'Player profile could not be loaded');
                 }
+                const data = result.profile;
+                userData = {
+                    balance: Number(data.balance || 0),
+                    username: data.username || 'Player',
+                    email: data.email || '',
+                    phone: data.phone || ''
+                };
                 document.getElementById('navUsername').textContent = userData.username;
                 document.getElementById('balanceDisplay').textContent = userData.balance.toLocaleString();
             } catch (error) {
-                console.error('Error loading user data:', error);
+                console.error('Error loading player profile through backend:', error);
+                showToast('Your player profile could not be loaded. Please refresh or sign in again.', 'error');
             }
         }
 
@@ -708,22 +788,88 @@
         // LOAD GAMES
         // ========================================
 
-        function loadGames() {
-            // Keep exactly one live Firebase subscription. Repeated calls after joins
-            // or other actions must not create duplicate listeners.
-            if (gamesListenerUnsubscribe) return;
+        let gameCatalogRefreshTimer = null;
 
-            const gamesRef = ref(db, 'games');
-            gamesListenerUnsubscribe = onValue(gamesRef, (snapshot) => {
-                latestGamesSnapshot = snapshot.val() || {};
-                processGames(latestGamesSnapshot);
-            }, (error) => {
-                console.error('Live game updates failed:', error);
-                showToast('Unable to receive live game updates. Please refresh.', 'error');
-                gamesListenerUnsubscribe = null;
-            });
+        async function refreshPublicGameCatalog() {
+            try {
+                const response = await fetch(GAME_ROUND_API_BASE + '/games/catalog', {
+                    method: 'GET', cache: 'no-store', headers: { 'Accept': 'application/json' }
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || !result.success || !Array.isArray(result.games)) {
+                    throw new Error(result.error || 'Public game catalogue could not be loaded');
+                }
+                latestGamesSnapshot = Object.fromEntries(result.games.map(game => [game.id, game]));
+                await refreshAuthoritativeRounds(latestGamesSnapshot);
+            } catch (error) {
+                console.error('Public game catalogue refresh failed:', error);
+                if (!Object.keys(latestGamesSnapshot || {}).length) {
+                    showToast('Unable to load games right now. Please refresh.', 'error');
+                }
+            }
         }
 
+        function loadGames() {
+            // Player clients use the safe Game API catalogue, never protected Firebase /games reads.
+            if (gameCatalogRefreshTimer) return;
+            startAuthoritativeRoundRefresh();
+            refreshPublicGameCatalog();
+            gameCatalogRefreshTimer = setInterval(refreshPublicGameCatalog, 15000);
+        }
+
+        // ========================================
+        // AUTHORITATIVE ROUND CLOCK
+        // ========================================
+
+        async function refreshAuthoritativeRounds(data) {
+            if (roundRefreshInFlight) return;
+            roundRefreshInFlight = true;
+            try {
+                const entries = Object.entries(data || {}).filter(([id, game]) =>
+                    game && typeof game === 'object' && game.status !== 'inactive'
+                );
+                await Promise.all(entries.map(async ([gameId]) => {
+                    try {
+                        const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) + '/current-round',
+                            { method: 'GET', cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                        if (!response.ok) throw new Error('Round API returned HTTP ' + response.status);
+                        const payload = await response.json();
+                        if (!payload || payload.gameId !== gameId || !payload.roundId || !payload.startTime || !payload.endTime || !payload.serverTime) {
+                            throw new Error('Round API returned an incomplete round');
+                        }
+                        const serverTimeMs = Date.parse(payload.serverTime);
+                        const startTimeMs = Date.parse(payload.startTime);
+                        const endTimeMs = Date.parse(payload.endTime);
+                        if (![serverTimeMs, startTimeMs, endTimeMs].every(Number.isFinite) || endTimeMs <= startTimeMs) {
+                            throw new Error('Round API returned invalid timestamps');
+                        }
+                        serverClockOffsetMs = serverTimeMs - Date.now();
+                        const isOpen = payload.status === 'open' && serverTimeMs >= startTimeMs && serverTimeMs < endTimeMs;
+                        authoritativeRounds[gameId] = {
+                            gameId: gameId, roundId: payload.roundId, roundNumber: payload.roundNumber,
+                            startTime: payload.startTime, endTime: payload.endTime, joinStart: payload.startTime,
+                            status: isOpen ? 'open' : 'ended',
+                            statusLabel: isOpen ? '🟢 Join Now!' : '✅ Ended',
+                            statusClass: isOpen ? 'live' : 'ended',
+                            isOpen: isOpen, isActive: isOpen, isEnded: !isOpen,
+                            roundSettings: payload.settings || {}, prizeDistribution: payload.prizeDistribution || {},
+                            serverTime: payload.serverTime, settingsSource: payload.settingsSource || 'current'
+                        };
+                    } catch (error) {
+                        console.error('Authoritative round lookup failed for ' + gameId + ':', error);
+                        delete authoritativeRounds[gameId]; // Fail closed; never fall back to browser time.
+                    }
+                }));
+                processGames(latestGamesSnapshot);
+            } finally {
+                roundRefreshInFlight = false;
+            }
+        }
+
+        function startAuthoritativeRoundRefresh() {
+            if (roundRefreshTimer) clearInterval(roundRefreshTimer);
+            roundRefreshTimer = setInterval(() => refreshAuthoritativeRounds(latestGamesSnapshot), 10000);
+        }
         // ========================================
         // LIVE PLAYER COUNT FOR EACH ROUND
         // ========================================
@@ -731,24 +877,39 @@
         function watchCurrentRoundPlayers(gameId, roundId) {
             const key = gameId + '/' + roundId;
             const existing = roundPlayerSubscriptions[gameId];
-
-            // Keep one listener per game's current round. Detach the old round
-            // listener when the round changes so old participation cannot leak in.
             if (existing?.roundId === roundId) return;
             if (existing?.unsubscribe) existing.unsubscribe();
 
             roundPlayerCounts[key] = 0;
-            const playersRef = ref(db, 'rounds/' + gameId + '/' + roundId + '/players');
-            const unsubscribe = onValue(playersRef, (snapshot) => {
-                if (roundPlayerSubscriptions[gameId]?.roundId !== roundId) return;
-                const players = snapshot.val() || {};
-                roundPlayerCounts[key] = Object.keys(players).length;
-                processGames(latestGamesSnapshot);
-            }, (error) => {
-                console.error('Unable to read players for ' + key + ':', error);
-            });
-
-            roundPlayerSubscriptions[gameId] = { roundId, unsubscribe };
+            roundPlayerRecords[key] = {};
+            const subscription = { roundId, unsubscribe: () => clearInterval(timer) };
+            const refresh = async () => {
+                try {
+                    if (!currentUser || roundPlayerSubscriptions[gameId] !== subscription) return;
+                    const idToken = await currentUser.getIdToken();
+                    const response = await fetch(
+                        GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) +
+                        '/rounds/' + encodeURIComponent(roundId) + '/players/summary',
+                        { method: 'GET', cache: 'no-store', headers: { 'Authorization': 'Bearer ' + idToken, 'Accept': 'application/json' } }
+                    );
+                    const result = await response.json().catch(() => ({}));
+                    if (!response.ok || result.roundId !== roundId) {
+                        if (response.status !== 409) throw new Error(result.error || 'Round participation lookup failed');
+                        return;
+                    }
+                    if (roundPlayerSubscriptions[gameId] !== subscription) return;
+                    roundPlayerCounts[key] = Number(result.playerCount || 0);
+                    roundPlayerRecords[key] = result.player && currentUser
+                        ? { [currentUser.uid]: result.player } : {};
+                    userJoinedRounds[roundId] = result.joined === true;
+                    processGames(latestGamesSnapshot);
+                } catch (error) {
+                    console.error('Unable to refresh round participation for ' + key + ':', error);
+                }
+            };
+            const timer = setInterval(refresh, 5000);
+            roundPlayerSubscriptions[gameId] = subscription;
+            refresh();
         }
 
         // ========================================
@@ -767,21 +928,30 @@
                 
                 // Get current round info and subscribe to this round's own player list.
                 // Never use the persistent game.stats.currentPlayers value for live capacity.
-                const currentRound = getCurrentRound(game, id);
+                const currentRound = authoritativeRounds[id] || null;
                 const currentRoundPlayers = currentRound?.roundId
                     ? (roundPlayerCounts[id + '/' + currentRound.roundId] || 0)
                     : 0;
                 if (currentRound?.roundId) watchCurrentRoundPlayers(id, currentRound.roundId);
 
                 // Check if user has joined this round
-                const userHasJoined = currentUser && currentRound?.roundId && 
-                    userJoinedRounds[currentRound.roundId] === true;
-                
-                // Check if user has played this round
-                let userHasPlayed = false;
-                if (currentUser && currentRound?.roundId) {
-                    // We'll check this later when rendering
-                }
+                const currentRoundPlayerRecord = currentUser && currentRound?.roundId
+                    ? roundPlayerRecords[id + '/' + currentRound.roundId]?.[currentUser.uid]
+                    : null;
+                const userHasJoined = Boolean(currentRoundPlayerRecord) ||
+                    Boolean(currentUser && currentRound?.roundId && userJoinedRounds[currentRound.roundId] === true);
+                const attemptStorageKey = currentRound?.roundId
+                    ? 'shoraAttemptToken:' + id + ':' + currentRound.roundId
+                    : '';
+                const resumableAttemptToken = attemptStorageKey ? localStorage.getItem(attemptStorageKey) : null;
+                const terminalAttemptKey = currentRound?.roundId
+                    ? 'shoraAttemptTerminal:' + id + ':' + currentRound.roundId + ':' + (currentUser?.uid || '')
+                    : '';
+                const clientAttemptTerminal = terminalAttemptKey ? localStorage.getItem(terminalAttemptKey) === '1' : false;
+                const terminalAttemptStatuses = ['completed', 'unfinished_zero', 'expired'];
+                const userHasPlayed = Boolean(clientAttemptTerminal || currentRoundPlayerRecord?.hasPlayed === true ||
+                    terminalAttemptStatuses.includes(String(currentRoundPlayerRecord?.attemptStatus || '').toLowerCase()) ||
+                    ((currentRoundPlayerRecord?.attemptStartedAt || currentRoundPlayerRecord?.attemptClaimed === true) && !resumableAttemptToken));
                 
                 games.push({
                     id: id,
@@ -795,20 +965,20 @@
                     url: game.url || '',
                     
                     roundSettings: {
-                        duration: currentRound.roundSettings?.duration || 15,
-                        minPlayers: currentRound.roundSettings?.minPlayers || 2,
-                        maxPlayers: currentRound.roundSettings?.maxPlayers || 50,
-                        entryFee: currentRound.roundSettings?.entryFee || 100,
-                        breakDuration: currentRound.roundSettings?.breakDuration || 10,
-                        refundBreak: currentRound.roundSettings?.refundBreak || 5,
-                        enabled: currentRound.roundSettings?.enabled !== false
+                        duration: currentRound?.roundSettings?.duration || 15,
+                        minPlayers: currentRound?.roundSettings?.minPlayers || 2,
+                        maxPlayers: currentRound?.roundSettings?.maxPlayers || 50,
+                        entryFee: currentRound?.roundSettings?.entryFee || 100,
+                        breakDuration: currentRound?.roundSettings?.breakDuration || 10,
+                        refundBreak: currentRound?.roundSettings?.refundBreak || 5,
+                        enabled: currentRound?.roundSettings?.enabled !== false
                     },
                     
                     prizeDistribution: {
-                        tiers: currentRound.prizeDistribution?.tiers || { '1st': 60, '2nd': 25, '3rd': 15 },
-                        platformFee: currentRound.prizeDistribution?.platformFee || 10,
-                        distributionModel: currentRound.prizeDistribution?.distributionModel || 'dynamic',
-                        participationBonus: currentRound.prizeDistribution?.participationBonus || false
+                        tiers: currentRound?.prizeDistribution?.tiers || { '1st': 60, '2nd': 25, '3rd': 15 },
+                        platformFee: currentRound?.prizeDistribution?.platformFee || 10,
+                        distributionModel: currentRound?.prizeDistribution?.distributionModel || 'dynamic',
+                        participationBonus: currentRound?.prizeDistribution?.participationBonus || false
                     },
                     
                     currentRound: currentRound,
@@ -841,6 +1011,7 @@
             document.getElementById('gameBadge').textContent = games.filter(g => g.status === 'active').length;
             
             renderGames(games);
+            startRoundResultsPolling();
             
             // Start countdowns for all games
             games.forEach(game => {
@@ -859,39 +1030,7 @@
         // ========================================
 
         function getCurrentRound(game, gameId = 'game') {
-            const now = new Date();
-            const baseSettings = game.roundSettings || {};
-            const pending = game.pendingRoundSettings;
-            const effectiveAt = pending?.effectiveAt ? new Date(pending.effectiveAt).getTime() : NaN;
-            const pendingActive = Number.isFinite(effectiveAt) && now.getTime() >= effectiveAt;
-            const settings = pendingActive ? pending : baseSettings;
-            const duration = Math.max(5, Number(settings.duration) || 15);
-            let roundStart, roundEnd, roundIndex, roundId;
-            if (pendingActive) {
-                const anchor = new Date(effectiveAt);
-                roundIndex = Math.floor((now.getTime() - effectiveAt) / (duration * 60000));
-                roundStart = new Date(anchor.getTime() + roundIndex * duration * 60000);
-                roundEnd = new Date(roundStart.getTime() + duration * 60000);
-                roundId = `round_${gameId}_${roundStart.getTime()}`;
-            } else {
-                const dayStart = new Date(now); dayStart.setHours(0,0,0,0);
-                roundIndex = Math.floor((now.getHours()*60 + now.getMinutes()) / duration);
-                roundStart = new Date(dayStart);
-                roundStart.setMinutes(roundStart.getMinutes() + roundIndex * duration);
-                roundEnd = new Date(roundStart.getTime() + duration * 60000);
-                roundId = `round_${roundIndex + 1}`;
-            }
-            const isOpen = now >= roundStart && now < roundEnd;
-            const status = isOpen ? 'open' : (now < roundStart ? 'scheduled' : 'ended');
-            return {
-                roundId, roundNumber: roundIndex + 1, startTime: roundStart.toISOString(), endTime: roundEnd.toISOString(),
-                joinStart: roundStart.toISOString(), status,
-                statusLabel: isOpen ? '🟢 Join Now!' : (status === 'ended' ? '✅ Ended' : '⏳ Upcoming'),
-                statusClass: isOpen ? 'live' : (status === 'ended' ? 'ended' : 'soon'),
-                isOpen, isActive: isOpen, isEnded: status === 'ended',
-                roundSettings: settings,
-                prizeDistribution: pendingActive && game.pendingPrizeDistribution ? game.pendingPrizeDistribution : (game.prizeDistribution || {})
-            };
+            return authoritativeRounds[gameId] || null;
         }
 
         // ========================================
@@ -899,7 +1038,7 @@
         // ========================================
 
         function getTimeRemaining(targetTime) {
-            const now = Date.now();
+            const now = Date.now() + serverClockOffsetMs;
             const target = new Date(targetTime).getTime();
             const diff = target - now;
             
@@ -942,7 +1081,7 @@
             console.log(`   Locked: ${game.locked}`);
             console.log(`   Status: ${game.status}`);
             
-            const round = getCurrentRound(game, gameId);
+            const round = game.currentRound;
             console.log(`   Round #${round.roundNumber}`);
             console.log(`   Join Start: ${new Date(round.joinStart).toLocaleTimeString()}`);
             console.log(`   Start Time: ${new Date(round.startTime).toLocaleTimeString()}`);
@@ -1012,9 +1151,8 @@
                     clearInterval(countdownIntervals[gameId]);
                     timerElement.textContent = '00:00';
                     timerElement.className = 'countdown-timer live-text';
-                    // Advance the round locally without adding another Firebase listener.
-                    // Admin changes will still arrive through the single onValue subscription.
-                    processGames(latestGamesSnapshot);
+                    // Ask the backend for the next round; never advance competition rounds locally.
+                    refreshAuthoritativeRounds(latestGamesSnapshot);
                     return;
                 }
 
@@ -1085,7 +1223,7 @@
                     topPrizesHtml += `
                         <div class="prize-rank ${cls}">
                             <span class="rank-icon">${emoji}</span>
-                            <span class="rank-amount">${amount.toLocaleString()} RWF</span>
+                            <span class="rank-amount">${amount.toLocaleString()} TEST_CREDIT</span>
                         </div>
                     `;
                 }
@@ -1094,7 +1232,7 @@
                     prizeHtml = `
                         <div class="prize-display">
                             <div class="prize-pool">
-                                <span class="pool-amount">${totalPrizePool.toLocaleString()} RWF</span>
+                                <span class="pool-amount">${totalPrizePool.toLocaleString()} TEST_CREDIT</span>
                                 <span class="pool-label">🏆 Prize Pool</span>
                             </div>
                             <div class="top-prizes">${topPrizesHtml}</div>
@@ -1165,8 +1303,27 @@
                             <i class="fas fa-pause-circle"></i> ${game.status === 'maintenance' ? 'Maintenance' : 'Inactive'}
                         </button>
                     `;
+                } else if (!String(game.name || '').toLowerCase().includes('flappy')) {
+                    buttonsHtml += `
+                        <button class="btn btn-card-blocked" disabled>
+                            <i class="fas fa-hourglass-half"></i> Competition Setup Pending
+                        </button>
+                    `;
+                } else if (isEnded) {
+                    // A closed round must never offer Play Now, even when the player joined but never started.
+                    buttonsHtml += `
+                        <button class="btn btn-card-blocked" disabled>
+                            <i class="fas fa-clock"></i> Round Ended · Next Round
+                        </button>
+                    `;
+                } else if (userHasJoined && userHasPlayed) {
+                    buttonsHtml += `
+                        <button class="btn btn-card-blocked" disabled>
+                            <i class="fas fa-check-circle"></i> Attempt Used
+                        </button>
+                    `;
                 } else if (userHasJoined) {
-                    // User already joined → Play Now
+                    // Joined but the one competition attempt has not been claimed yet.
                     buttonsHtml += `
                         <button class="btn btn-card-play" onclick="playGame('${game.id}')">
                             <i class="fas fa-play"></i> Play Now
@@ -1179,21 +1336,17 @@
                             <i class="fas fa-users"></i> Full (${currentPlayers}/${maxPlayers})
                         </button>
                     `;
-                } else if (isEnded) {
-                    // Round ended - wait for next
-                    const nextRoundTime = new Date(round.endTime);
-                    const timeRemaining = getTimeRemaining(nextRoundTime);
-                    const waitTime = formatCountdown(timeRemaining, false);
+                } else if (!round) {
                     buttonsHtml += `
                         <button class="btn btn-card-blocked" disabled>
-                            <i class="fas fa-clock"></i> Next Round in ${waitTime}
+                            <i class="fas fa-sync-alt"></i> Syncing Round...
                         </button>
                     `;
                 } else {
                     // ✅ ALWAYS SHOW JOIN BUTTON - Anytime during round
                     buttonsHtml += `
                         <button class="btn btn-card-join" onclick="joinRound('${game.id}')">
-                            <i class="fas fa-ticket-alt"></i> Join Now (${entryFee} RWF)
+                            <i class="fas fa-ticket-alt"></i> Join Now (${entryFee} TEST_CREDIT)
                         </button>
                     `;
                 }
@@ -1264,11 +1417,11 @@
                             <div class="card-meta">
                                 <div class="meta-item">
                                     <i class="fas fa-coins"></i>
-                                    Entry: <strong>${entryFee.toLocaleString()} RWF</strong>
+                                    Entry: <strong>${entryFee.toLocaleString()} TEST_CREDIT</strong>
                                 </div>
                                 <div class="meta-item">
                                     <i class="fas fa-trophy"></i>
-                                    Prize: <strong class="gold">${totalPrizePool > 0 ? totalPrizePool.toLocaleString() : '0'} RWF</strong>
+                                    Prize: <strong class="gold">${totalPrizePool > 0 ? totalPrizePool.toLocaleString() : '0'} TEST_CREDIT</strong>
                                 </div>
                                 <div class="meta-item">
                                     <i class="fas fa-clock"></i>
@@ -1314,228 +1467,306 @@
         // ========================================
 
         window.joinRound = async function(gameId) {
-            if (!currentUser) {
-                showToast('Please login first', 'error');
-                return;
-            }
-
+            if (!currentUser) { showToast('Please login first', 'error'); return; }
             const game = allGames.find(g => g.id === gameId);
-            if (!game) {
-                showToast('Game not found', 'error');
+            if (!game) { showToast('Game not found', 'error'); return; }
+            if (!game.currentRound) { showToast('Round clock is unavailable. Please try again shortly.', 'error'); return; }
+            if (game.locked) { showToast('🔒 This game is locked. You cannot join.', 'error'); return; }
+            if (game.status !== 'active') { showToast('Game is not active', 'error'); return; }
+            if (!String(game.name || '').toLowerCase().includes('flappy')) {
+                showToast('Competition joining is being enabled for Flappy Bird first. Demo remains available.', 'warning');
                 return;
             }
-
-            // Check if game is locked
-            if (game.locked) {
-                showToast('🔒 This game is locked. You cannot join.', 'error');
+            const round = game.currentRound;
+            const roundId = round.roundId;
+            if (!roundId || round.isEnded || Date.now() + serverClockOffsetMs >= Date.parse(round.endTime)) {
+                refreshAuthoritativeRounds(latestGamesSnapshot);
+                showToast('This round has ended. Wait for the next round.', 'warning');
                 return;
             }
-
-            if (game.status !== 'active') {
-                showToast('Game is not active', 'error');
-                return;
-            }
-
-            // ✅ REMOVED: No check for isOpen - allow joining anytime
-            // Just check if round has ended
-            if (game.currentRound?.isEnded) {
-                showToast('⏳ Round has ended. Wait for the next round!', 'warning');
-                return;
-            }
-
-            const entryFee = game.roundSettings.entryFee || 100;
-
-            if (userData.balance < entryFee) {
-                showToast(`Insufficient balance! Need ${entryFee} RWF`, 'error');
-                return;
-            }
-
-            const maxPlayers = game.roundSettings.maxPlayers || 50;
-            const currentPlayers = game.stats?.currentPlayers || 0;
-
-            if (currentPlayers >= maxPlayers) {
-                showToast('Round is full!', 'error');
-                return;
-            }
-
-            // Check if user already joined this round
-            const roundId = game.currentRound.roundId;
-            if (userJoinedRounds[roundId]) {
-                showToast('You already joined this round!', 'error');
-                return;
-            }
-
+            if (userJoinedRounds[roundId]) { showToast('You already joined this round!', 'error'); return; }
             try {
-                // Deduct entry fee
-                const newBalance = userData.balance - entryFee;
-                await update(ref(db, `users/${currentUser.uid}`), { balance: newBalance });
-                userData.balance = newBalance;
-                document.getElementById('balanceDisplay').textContent = newBalance.toLocaleString();
-
-                // Add player to round
-                const playerData = {
-                    username: userData.username,
-                    joinedAt: new Date().toISOString(),
-                    hasPlayed: false,
-                    score: 0
-                };
-
-                await set(ref(db, `rounds/${gameId}/${roundId}/players/${currentUser.uid}`), playerData);
-
-                // Update game stats
-                await update(ref(db, `games/${gameId}/stats`), {
-                    totalPlayers: (game.stats?.totalPlayers || 0) + 1,
-                    totalRevenue: (game.stats?.totalRevenue || 0) + entryFee,
-                    updatedAt: new Date().toISOString()
+                const idToken = await currentUser.getIdToken();
+                const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) +
+                    '/rounds/' + encodeURIComponent(roundId) + '/join', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + idToken, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({})
                 });
-
-                // Mark user as joined this round
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    if (result.code === 'ALREADY_JOINED') {
+                        userJoinedRounds[roundId] = true;
+                        processGames(latestGamesSnapshot);
+                    }
+                    showToast(result.error || 'Could not join this round.', 'error');
+                    return;
+                }
                 userJoinedRounds[roundId] = true;
-
-                showToast(`✅ Joined round! Entry fee: ${entryFee} RWF`, 'success');
-
-                // Reload games to update UI
-                loadGames();
-
-                // Auto-open game after joining
-                setTimeout(() => {
-                    playGame(gameId);
-                }, 1500);
-
+                if (Number.isSafeInteger(Number(result.balance))) {
+                    userData.balance = Number(result.balance);
+                    document.getElementById('balanceDisplay').textContent = userData.balance.toLocaleString();
+                } else {
+                    await loadUserData(currentUser.uid);
+                }
+                showToast('Joined round! Entry fee: ' + Number(result.entryFee || 0).toLocaleString() + ' testing credits.', 'success');
+                processGames(latestGamesSnapshot);
             } catch (error) {
-                console.error('Error joining round:', error);
-                showToast('Error joining round. Please try again.', 'error');
+                console.error('Error joining round through backend:', error);
+                showToast('Unable to join right now. Please retry; duplicate charging is prevented.', 'error');
             }
         };
 
-               // ========================================
-        // PLAY GAME - DYNAMIC WRAPPER SELECTION
-        // ========================================
-
         window.playGame = async function(gameId) {
-            if (!currentUser) {
-                showToast('Please login first', 'error');
-                return;
-            }
-
+            if (!currentUser) { showToast('Please login first', 'error'); return; }
             const game = allGames.find(g => g.id === gameId);
-            if (!game) {
-                showToast('Game not found', 'error');
+            if (!game) { showToast('Game not found', 'error'); return; }
+            if (game.status !== 'active') { showToast('Game is not active', 'error'); return; }
+            if (game.locked) { showToast('🔒 This game is locked. You cannot play.', 'error'); return; }
+            if (!String(game.name || '').toLowerCase().includes('flappy')) {
+                showToast('Competition attempt protection is being enabled for Flappy Bird first. Use Demo for this game for now.', 'warning');
+                return;
+            }
+            const round = game.currentRound;
+            const roundId = round?.roundId;
+            if (!roundId) { showToast('No active round found', 'error'); return; }
+            if (game.userHasPlayed) {
+                showToast('Your one competition attempt for this round has already been used.', 'warning');
+                processGames(latestGamesSnapshot);
+                return;
+            }
+            // The browser terminal marker closes the lobby action immediately after Game Over,
+            // even while the server score request or round-player snapshot is still refreshing.
+            const terminalKey = 'shoraAttemptTerminal:' + gameId + ':' + roundId + ':' + currentUser.uid;
+            if (localStorage.getItem(terminalKey) === '1') {
+                showToast('Your one attempt for this round has ended. Wait for the next round.', 'warning');
+                processGames(latestGamesSnapshot);
+                return;
+            }
+            if (Date.now() + serverClockOffsetMs >= Date.parse(round.endTime)) {
+                refreshAuthoritativeRounds(latestGamesSnapshot);
+                showToast('This round has ended. Wait for the next round.', 'warning');
                 return;
             }
 
-            if (game.status !== 'active') {
-                showToast('Game is not active', 'error');
+            if (activeGameWindow && !activeGameWindow.closed) {
+                activeGameWindow.focus();
+                showToast('Your competition game is already open.', 'info');
                 return;
             }
-
-            // Check if game is locked
-            if (game.locked) {
-                showToast('🔒 This game is locked. You cannot play.', 'error');
-                return;
-            }
-
-            const roundId = game.currentRound?.roundId;
-            if (!roundId) {
-                showToast('No active round found', 'error');
-                return;
-            }
-
-            // Check if user has joined this round
+            // Open synchronously from the click gesture so the browser does not block the popup.
+            const popup = window.open('about:blank', '_blank');
+            if (!popup) { showToast('⚠️ Please allow pop-ups for this site', 'error'); return; }
+            activeGameWindow = popup;
+            const storageKey = 'shoraAttemptToken:' + gameId + ':' + roundId;
             try {
-                const playerRef = ref(db, `rounds/${gameId}/${roundId}/players/${currentUser.uid}`);
-                const snapshot = await get(playerRef);
-                
-                if (!snapshot.exists()) {
-                    showToast('Please join the round first!', 'error');
+                // Read participation through the authenticated API, not directly from
+                // Firebase client rules. The backend remains authoritative for joins.
+                const participationToken = await currentUser.getIdToken();
+                const participationResponse = await fetch(GAME_ROUND_API_BASE + '/games/' +
+                    encodeURIComponent(gameId) + '/rounds/' + encodeURIComponent(roundId) + '/players/summary', {
+                    method: 'GET', cache: 'no-store',
+                    headers: { 'Authorization': 'Bearer ' + participationToken, 'Accept': 'application/json' }
+                });
+                const participation = await participationResponse.json().catch(() => ({}));
+                if (!participationResponse.ok || participation.joined !== true || !participation.player) {
+                    popup.close();
+                    showToast('Please join the current round first, then refresh the lobby.', 'error');
+                    return;
+                }
+                const player = participation.player;
+                let attemptToken = localStorage.getItem(storageKey);
+                const isRecovery = Boolean(attemptToken && player.attemptStartedAt && player.hasPlayed !== true);
+                if (player.hasPlayed === true || (player.attemptStartedAt && !attemptToken) || (player.attemptClaimed === true && !attemptToken)) {
+                    popup.close();
+                    showToast('Your one competition attempt has already been claimed or used. Recovery requires the original session token.', 'error');
+                    processGames(latestGamesSnapshot);
                     return;
                 }
 
-                // Multiple attempts are allowed; each submitted score updates the best score.
+                if (!attemptToken) {
+                    const idToken = await currentUser.getIdToken();
+                    const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) +
+                        '/rounds/' + encodeURIComponent(roundId) + '/attempt', {
+                        method: 'POST',
+                        headers: { 'Authorization': 'Bearer ' + idToken, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({})
+                    });
+                    const result = await response.json().catch(() => ({}));
+                    if (!response.ok) {
+                        popup.close();
+                        if (result.code === 'ATTEMPT_ALREADY_USED') {
+                            showToast('Your one competition attempt has already been used.', 'error');
+                            refreshAuthoritativeRounds(latestGamesSnapshot);
+                        } else {
+                            showToast(result.error || 'Could not start your competition attempt.', 'error');
+                        }
+                        return;
+                    }
+                    if (!result.attemptToken) throw new Error('The server did not return an attempt token');
+                    attemptToken = result.attemptToken;
+                    localStorage.setItem(storageKey, attemptToken);
+                }
+                attemptTokens[gameId + '/' + roundId] = attemptToken;
+
+                // Re-authorize the same started attempt after reconnect. The server
+                // accepts this only while the original two-minute recovery window
+                // and original round deadline are both still open.
+                if (isRecovery) {
+                    const auth = await currentUser.getIdToken();
+                    const resumeResponse = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) +
+                        '/rounds/' + encodeURIComponent(roundId) + '/attempt/start', {
+                        method: 'POST',
+                        headers: { 'Authorization': 'Bearer ' + auth, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ attemptToken })
+                    });
+                    if (!resumeResponse.ok) {
+                        popup.close();
+                        showToast('Your recovery window has expired or the round has closed.', 'error');
+                        return;
+                    }
+                }
+
+                const gameKey = game.name.toLowerCase().replace(/\s/g, '');
+                if (!isRecovery) {
+                    sessionStorage.setItem(gameKey + 'FreshStart', 'true');
+                    sessionStorage.removeItem(gameKey + 'GameStarted');
+                    sessionStorage.removeItem(gameKey + 'AutoSubmitted');
+                    sessionStorage.removeItem(gameKey + 'Disconnected');
+                    sessionStorage.removeItem(gameKey + 'DisconnectTime');
+                    sessionStorage.removeItem(gameKey + 'Score');
+                    sessionStorage.removeItem(gameKey + 'Played');
+                    sessionStorage.removeItem(gameKey + 'FinalScore');
+                    sessionStorage.removeItem(gameKey + 'Complete');
+                    sessionStorage.removeItem(gameKey + 'Cheated');
+                    sessionStorage.removeItem(gameKey + 'TimerExpired');
+                }
+                // The backend's one-time attempt record is authoritative; no client write to protected /users.
+
+                const wrapperUrl = getGameWrapperUrl(game);
+                const gameUrl = wrapperUrl + '?game=' + encodeURIComponent(gameId) + '&user=' +
+                    encodeURIComponent(currentUser.uid) + '&round=' + encodeURIComponent(round.roundNumber) +
+                    '&roundId=' + encodeURIComponent(roundId) + '&roundEnd=' + encodeURIComponent(round.endTime) +
+                    '&serverTime=' + encodeURIComponent(new Date(Date.now() + serverClockOffsetMs).toISOString());
+                popup.location.replace(gameUrl);
+                showToast('🎮 Your one competition attempt is starting. Good luck!', 'success');
+                processGames(latestGamesSnapshot);
             } catch (error) {
-                console.error('Error checking player status:', error);
-                showToast('Error checking player status', 'error');
-                return;
+                console.error('Could not start competition attempt:', error);
+                try { popup.close(); } catch (_) {}
+                showToast('Could not start your competition attempt. Please try again.', 'error');
             }
-
-            // ===== DETERMINE WHICH WRAPPER TO USE =====
-            const wrapperUrl = getGameWrapperUrl(game);
-            console.log(`🎮 Launching ${game.name} with wrapper: ${wrapperUrl}`);
-
-            // Set fresh start flag based on game
-            const gameKey = game.name.toLowerCase().replace(/\s/g, '');
-            sessionStorage.setItem(`${gameKey}FreshStart`, 'true');
-            sessionStorage.removeItem(`${gameKey}GameStarted`);
-            sessionStorage.removeItem(`${gameKey}AutoSubmitted`);
-            sessionStorage.removeItem(`${gameKey}Disconnected`);
-            sessionStorage.removeItem(`${gameKey}DisconnectTime`);
-            sessionStorage.removeItem(`${gameKey}Score`);
-            sessionStorage.removeItem(`${gameKey}Played`);
-            sessionStorage.removeItem(`${gameKey}FinalScore`);
-            sessionStorage.removeItem(`${gameKey}Complete`);
-            sessionStorage.removeItem(`${gameKey}Cheated`);
-            sessionStorage.removeItem(`${gameKey}TimerExpired`);
-
-            // Set hasStartedGame flag
-            try {
-                await update(ref(db, `users/${currentUser.uid}`), {
-                    hasStartedGame: true,
-                    currentGameId: gameId
-                });
-            } catch (error) {
-                console.error('Error setting hasStartedGame:', error);
-            }
-
-            // Open the game with the correct wrapper
-            const userId = currentUser.uid;
-            const roundEnd = encodeURIComponent(game.currentRound.endTime);
-            const roundIdParam = encodeURIComponent(roundId);
-            const gameUrl = `${wrapperUrl}?game=${encodeURIComponent(gameId)}&user=${encodeURIComponent(userId)}&round=${game.currentRound.roundNumber}&roundId=${roundIdParam}&roundEnd=${roundEnd}`;
-            
-            activeGameWindow = window.open(gameUrl, '_blank');
-            
-            if (!activeGameWindow) {
-                showToast('⚠️ Please allow pop-ups for this site', 'error');
-                return;
-            }
-
-            showToast(`🎮 Opening ${game.name}... Good luck!`, 'success');
         };
-        
 
-        
         // Accept competition score messages only from the popup opened by this lobby.
         window.addEventListener('message', async function(event) {
-            if (event.origin !== window.location.origin || event.source !== activeGameWindow) return;
+            if (event.origin !== window.location.origin) return;
             const data = event.data;
-            if (!data || data.type !== 'shoraCompetitionScore') return;
+            if (!data) return;
+            if (activeGameWindow && event.source !== activeGameWindow) return;
+
+            if (data.type === 'shoraCompetitionAttemptStarted') {
+                if (!currentUser || data.userId !== currentUser.uid) return;
+                const startKey = data.gameId + '/' + data.roundId;
+                const startStorageKey = 'shoraAttemptToken:' + data.gameId + ':' + data.roundId;
+                const startToken = attemptTokens[startKey] || localStorage.getItem(startStorageKey);
+                if (!startToken) return;
+                try {
+                    const startIdToken = await currentUser.getIdToken();
+                    const startResponse = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(data.gameId) +
+                        '/rounds/' + encodeURIComponent(data.roundId) + '/attempt/start', {
+                        method: 'POST',
+                        headers: { 'Authorization': 'Bearer ' + startIdToken, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ attemptToken: startToken })
+                    });
+                    if (!startResponse.ok) throw new Error('Attempt start was not confirmed');
+                    const heartbeatKey = data.gameId + '/' + data.roundId;
+                    if (attemptHeartbeatTimers[heartbeatKey]) clearInterval(attemptHeartbeatTimers[heartbeatKey]);
+                    attemptHeartbeatTimers[heartbeatKey] = setInterval(async () => {
+                        if (!currentUser) return;
+                        const token = attemptTokens[heartbeatKey] || localStorage.getItem(startStorageKey);
+                        if (!token) { clearInterval(attemptHeartbeatTimers[heartbeatKey]); delete attemptHeartbeatTimers[heartbeatKey]; return; }
+                        if (activeGameWindow && activeGameWindow.closed && !interruptedAttemptKeys[heartbeatKey]) {
+                            interruptedAttemptKeys[heartbeatKey] = true;
+                            try {
+                                const auth = await currentUser.getIdToken();
+                                await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(data.gameId) +
+                                    '/rounds/' + encodeURIComponent(data.roundId) + '/attempt/interrupted', {
+                                    method: 'POST',
+                                    headers: { 'Authorization': 'Bearer ' + auth, 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ attemptToken: token })
+                                });
+                            } catch (interruptError) { console.warn('Attempt interruption signal failed; server heartbeat expiry will protect the attempt.', interruptError); }
+                            clearInterval(attemptHeartbeatTimers[heartbeatKey]);
+                            delete attemptHeartbeatTimers[heartbeatKey];
+                            return;
+                        }
+                        try {
+                            const auth = await currentUser.getIdToken();
+                            const heartbeatResponse = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(data.gameId) +
+                                '/rounds/' + encodeURIComponent(data.roundId) + '/attempt/heartbeat', {
+                                method: 'POST',
+                                headers: { 'Authorization': 'Bearer ' + auth, 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ attemptToken: token })
+                            });
+                            if (heartbeatResponse.status === 410 || heartbeatResponse.status === 409) {
+                                clearInterval(attemptHeartbeatTimers[heartbeatKey]);
+                                delete attemptHeartbeatTimers[heartbeatKey];
+                            }
+                        } catch (heartbeatError) {
+                            console.warn('Gameplay heartbeat temporarily unavailable:', heartbeatError);
+                        }
+                    }, 10000);
+                    processGames(latestGamesSnapshot);
+                } catch (startError) {
+                    console.error('Attempt start confirmation failed:', startError);
+                }
+                return;
+            }
+
+            if (data.type !== 'shoraCompetitionScore') return;
+            const attemptKey = data.gameId + '/' + data.roundId;
+            const storageKey = 'shoraAttemptToken:' + data.gameId + ':' + data.roundId;
+            const attemptToken = attemptTokens[attemptKey] || localStorage.getItem(storageKey);
+            // After a lobby refresh the Window reference is lost, but the one-use
+            // server token remains in this tab's session storage and is still required.
+            if (activeGameWindow && event.source !== activeGameWindow) return;
+            if (!activeGameWindow && !attemptToken) return;
             const reject = (message) => {
                 try { event.source.postMessage({ type: 'competitionScoreSaveFailed', message }, window.location.origin); } catch (_) {}
             };
             try {
                 if (!currentUser || data.userId !== currentUser.uid) return reject('Player identity could not be verified.');
-                const game = allGames.find(item => item.id === data.gameId);
-                if (!game || !game.currentRound || data.roundId !== game.currentRound.roundId) return reject('This is not the current round.');
-                const roundEndMs = new Date(game.currentRound.endTime).getTime();
-                if (!Number.isFinite(roundEndMs) || Date.now() >= roundEndMs) return reject('The round has ended. Score not saved.');
+                const gameConfig = allGames.find(item => item.id === data.gameId);
+                if (!gameConfig) return reject('Unknown game.');
+                if (!attemptToken) return reject('No active one-time competition attempt was found.');
                 const submittedScore = Number(data.score);
-                if (!Number.isSafeInteger(submittedScore) || submittedScore < 0) return reject('Invalid score.');
-                const playerRef = ref(db, `rounds/${data.gameId}/${data.roundId}/players/${currentUser.uid}`);
-                const playerSnapshot = await get(playerRef);
-                if (!playerSnapshot.exists()) return reject('You have not joined this round.');
-                const player = playerSnapshot.val();
-                const oldBest = Number(player.bestScore ?? player.score ?? 0);
-                const bestScore = Math.max(Number.isSafeInteger(oldBest) && oldBest >= 0 ? oldBest : 0, submittedScore);
-                await update(playerRef, {
-                    score: bestScore, bestScore, lastScore: submittedScore, hasPlayed: true,
-                    lastPlayedAt: new Date().toISOString(), attempts: (Number(player.attempts) || 0) + 1
+                const scoreType = gameConfig.scoreConfig?.valueType || 'integer';
+                const validScore = Number.isFinite(submittedScore) && submittedScore >= 0 && submittedScore <= 1000000000 &&
+                    (scoreType === 'decimal' || Number.isSafeInteger(submittedScore));
+                if (!validScore) return reject('Score does not match this game\'s configured score type.');
+                const idToken = await currentUser.getIdToken();
+                const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(data.gameId) +
+                    '/rounds/' + encodeURIComponent(data.roundId) + '/score', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + idToken, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({ score: submittedScore, attemptToken })
                 });
-                event.source.postMessage({ type: 'competitionScoreSaved', bestScore }, window.location.origin);
-                showToast(`Competition score saved: ${bestScore}`, 'success');
-                loadGames();
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || result.saved !== true) {
+                    return reject(result.error || 'The server did not confirm your score.');
+                }
+                if (attemptHeartbeatTimers[attemptKey]) clearInterval(attemptHeartbeatTimers[attemptKey]);
+                delete attemptHeartbeatTimers[attemptKey];
+                delete interruptedAttemptKeys[attemptKey];
+                delete attemptTokens[attemptKey];
+                localStorage.removeItem(storageKey);
+                event.source.postMessage({ type: 'competitionScoreSaved', bestScore: result.score }, window.location.origin);
+                showToast('Competition score saved: ' + result.score, 'success');
+                processGames(latestGamesSnapshot);
             } catch (error) {
-                console.error('Competition score save failed:', error);
-                reject('Could not save your score. Please try again.');
+                console.error('Competition score submission failed:', error);
+                reject('Score submission is pending. Keep this game tab open and retry if prompted.');
             }
         });
 
@@ -1599,6 +1830,147 @@
             return wrapperMap.default;
         }
         // ========================================
+        // LATEST ROUND RESULTS + ARCHIVE
+        // ========================================
+        function escapeResultsText(value) {
+            return String(value ?? '').replace(/[&<>\"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[character]));
+        }
+
+        function getResultsGame() {
+            return allGames.find(game => String(game.name || '').toLowerCase().includes('flappy')) || allGames[0] || null;
+        }
+
+        function formatResultsDate(value) {
+            const date = new Date(value);
+            if (!Number.isFinite(date.getTime())) return 'Date unavailable';
+            return new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kigali', dateStyle: 'medium', timeStyle: 'short' }).format(date);
+        }
+
+        function resultAward(player) {
+            const prize = Number(player.prize || 0);
+            const refund = Number(player.refund || 0);
+            const bonus = Number(player.participationBonus || 0);
+            const parts = [];
+            if (prize > 0) parts.push('Prize ' + prize.toLocaleString());
+            if (refund > 0) parts.push('Refund ' + refund.toLocaleString());
+            if (bonus > 0) parts.push('Bonus ' + bonus.toLocaleString());
+            return parts.length ? parts.join(' · ') : '—';
+        }
+
+        function renderRoundResult(result) {
+            const target = document.getElementById('latestRoundResult');
+            const subtitle = document.getElementById('roundResultsSubtitle');
+            if (!result) {
+                target.innerHTML = '<div class="results-empty">No completed round results yet. Results will appear here after a round is finalized.</div>';
+                subtitle.textContent = 'Waiting for the first completed round.';
+                return;
+            }
+            const players = Array.isArray(result.players) ? result.players.slice() : [];
+            players.sort((a, b) => {
+                const ar = Number.isFinite(Number(a.rank)) ? Number(a.rank) : 999999;
+                const br = Number.isFinite(Number(b.rank)) ? Number(b.rank) : 999999;
+                return ar - br || Number(b.score || 0) - Number(a.score || 0) || String(a.username).localeCompare(String(b.username));
+            });
+            const outcomeLabel = result.outcome === 'competition' ? 'Competition completed' :
+                result.outcome === 'single-player-refund' ? 'Refund · Only one valid score' : 'Refund · No valid scores';
+            const statusLabel = result.settlementStatus === 'settled' ? 'CREDITS SETTLED' :
+                result.settlementStatus === 'failed' ? 'SETTLEMENT NEEDS RETRY' : 'SETTLEMENT PROCESSING';
+            const rows = players.map((player, index) => {
+                const rank = player.rank === null || player.rank === undefined ? '—' : '#' + player.rank;
+                const score = player.score === null || player.score === undefined ? 'No score' : Number(player.score).toLocaleString();
+                return '<tr style="animation-delay:' + Math.min(index * 55, 600) + 'ms">' +
+                    '<td class="results-rank">' + escapeResultsText(rank) + '</td>' +
+                    '<td>' + escapeResultsText(player.username || 'Player') + '</td>' +
+                    '<td>' + escapeResultsText(score) + '</td>' +
+                    '<td class="results-reward">' + escapeResultsText(resultAward(player)) + '</td>' +
+                    '</tr>';
+            }).join('');
+            subtitle.textContent = (result.gameName || 'Game') + ' · Round ' + result.roundId;
+            target.innerHTML =
+                '<div class="results-summary"><div><strong>' + escapeResultsText(result.gameName || 'Game') + '</strong><br><span>' + escapeResultsText(formatResultsDate(result.endedAt)) + ' · ' + Number(result.totalPlayed || 0) + ' scored / ' + Number(result.totalJoined || 0) + ' joined</span></div>' +
+                '<div><strong class="results-outcome">' + escapeResultsText(outcomeLabel) + '</strong><br><span>' + escapeResultsText(statusLabel) + ' · Prize pool ' + Number(result.prizePool || 0).toLocaleString() + ' credits</span></div></div>' +
+                '<div class="results-table-wrap"><table class="results-table"><thead><tr><th>RANK</th><th>PLAYER</th><th>SCORE</th><th>AWARD</th></tr></thead><tbody>' +
+                (rows || '<tr><td colspan="4">No players were recorded.</td></tr>') + '</tbody></table></div>';
+        }
+
+        async function loadLatestRoundResult() {
+            const game = getResultsGame();
+            if (!game) return;
+            if (roundResultsGameId !== game.id) {
+                roundResultsGameId = game.id;
+                latestRoundResultCache = null;
+                selectedArchivedRoundId = null;
+            }
+            try {
+                const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(game.id) + '/results/latest', { cache: 'no-store' });
+                if (!response.ok) throw new Error('Results API returned HTTP ' + response.status);
+                const payload = await response.json();
+                latestRoundResultCache = payload.result || null;
+                if (!selectedArchivedRoundId) renderRoundResult(latestRoundResultCache);
+            } catch (error) {
+                console.warn('Latest round results are not available yet:', error);
+            }
+        }
+
+        function startRoundResultsPolling() {
+            if (!roundResultsPollTimer && getResultsGame()) {
+                loadLatestRoundResult();
+                roundResultsPollTimer = setInterval(loadLatestRoundResult, 15000);
+            }
+        }
+
+        async function loadRoundResultsHistory() {
+            const game = getResultsGame();
+            const history = document.getElementById('roundResultsHistory');
+            if (!game) return;
+            history.hidden = false;
+            history.innerHTML = '<div class="results-empty">Loading previous rounds...</div>';
+            try {
+                const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(game.id) + '/results/history?limit=20', { cache: 'no-store' });
+                if (!response.ok) throw new Error('History API returned HTTP ' + response.status);
+                const payload = await response.json();
+                const rounds = Array.isArray(payload.results) ? payload.results : [];
+                if (!rounds.length) { history.innerHTML = '<div class="results-empty">No archived rounds yet.</div>'; return; }
+                history.innerHTML = rounds.map((round, index) =>
+                    '<div class="history-round-row" style="animation-delay:' + Math.min(index * 40, 500) + 'ms">' +
+                    '<div><strong>' + escapeResultsText(round.gameName || 'Game') + ' · ' + escapeResultsText(round.roundId) + '</strong><br><span>' + escapeResultsText(formatResultsDate(round.endedAt)) + ' · ' + Number(round.totalPlayed || 0) + ' scored</span></div>' +
+                    '<button type="button" data-round-id="' + escapeResultsText(round.roundId) + '">View result</button></div>'
+                ).join('');
+            } catch (error) {
+                history.innerHTML = '<div class="results-empty">Could not load round history. Please try again.</div>';
+            }
+        }
+
+        async function viewArchivedRound(roundId) {
+            const game = getResultsGame();
+            if (!game || !roundId) return;
+            try {
+                const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(game.id) + '/results/' + encodeURIComponent(roundId), { cache: 'no-store' });
+                if (!response.ok) throw new Error('Archived result API returned HTTP ' + response.status);
+                const payload = await response.json();
+                selectedArchivedRoundId = roundId;
+                renderRoundResult(payload.result || null);
+                document.getElementById('roundResultsLatestBtn').hidden = false;
+            } catch (error) {
+                showToast('Could not load that archived round.', 'error');
+            }
+        }
+
+        document.getElementById('roundHistoryToggle').addEventListener('click', () => {
+            const history = document.getElementById('roundResultsHistory');
+            if (!history.hidden) { history.hidden = true; return; }
+            loadRoundResultsHistory();
+        });
+        document.getElementById('roundResultsLatestBtn').addEventListener('click', () => {
+            selectedArchivedRoundId = null;
+            document.getElementById('roundResultsLatestBtn').hidden = true;
+            renderRoundResult(latestRoundResultCache);
+        });
+        document.getElementById('roundResultsHistory').addEventListener('click', event => {
+            const button = event.target.closest('[data-round-id]');
+            if (button) viewArchivedRound(button.getAttribute('data-round-id'));
+        });
+        // ========================================
         // SHOW GAME INFO
         // ========================================
 
@@ -1622,7 +1994,7 @@
             const rankNames = { '1st': '🥇 1st', '2nd': '🥈 2nd', '3rd': '🥉 3rd' };
             for (const [rank, percent] of Object.entries(tiers)) {
                 const amount = Math.round(totalPrizePool * (percent / 100));
-                prizeDetails += `\n${rankNames[rank] || rank}: ${amount.toLocaleString()} RWF (${percent}%)`;
+                prizeDetails += `\n${rankNames[rank] || rank}: ${amount.toLocaleString()} TEST_CREDIT (${percent}%)`;
             }
 
             const message = `
@@ -1631,7 +2003,7 @@
         📂 Category: ${game.category}
         📅 Status: ${game.status.toUpperCase()}
         ${game.locked ? '🔒 LOCKED - Cannot join' : '🔓 UNLOCKED - Open for joining'}
-        💰 Entry Fee: ${entryFee.toLocaleString()} RWF
+        💰 Entry Fee: ${entryFee.toLocaleString()} TEST_CREDIT
         👥 Players: ${currentPlayers}/${maxPlayers}
         ⏱️ Round Duration: ${game.roundSettings.duration} minutes
 

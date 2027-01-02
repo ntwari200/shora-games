@@ -404,6 +404,7 @@
         let messageListener = null;
         let gameOverReceived = false;
         let scoreSaveRequested = false;
+        let roundTimeoutSent = false;
         // ========================================
         // GET URL PARAMETERS
         // ========================================
@@ -417,7 +418,8 @@
                 demo: params.get('demo') === 'true',
                 game: params.get('game'),
                 roundId: params.get('roundId'),
-                roundEnd: params.get('roundEnd')
+                roundEnd: params.get('roundEnd'),
+                serverTime: params.get('serverTime')
             };
         }
 
@@ -425,6 +427,8 @@
 
         // Derive round metadata only after URL parameters have been initialized.
         const roundEndTimestamp = params.roundEnd ? new Date(params.roundEnd).getTime() : NaN;
+        const wrapperServerTime = params.serverTime ? Date.parse(params.serverTime) : NaN;
+        const wrapperClockOffsetMs = Number.isFinite(wrapperServerTime) ? wrapperServerTime - Date.now() : 0;
         const isCompetitionReady = !params.demo && !!params.user && !!params.game &&
             !!params.roundId && Number.isFinite(roundEndTimestamp);
 
@@ -439,9 +443,13 @@
             if (params.demo) {
                 modeBadge.textContent = 'DEMO MODE · NO SCORE SAVING';
                 document.getElementById('timerLabel').textContent = 'Practice timer:';
+                const restartControl = document.querySelector('.btn-restart');
+                if (restartControl) restartControl.style.display = '';
             } else {
-                modeBadge.textContent = 'COMPETITION MODE';
+                modeBadge.textContent = 'COMPETITION MODE · ONE ATTEMPT';
                 modeBadge.classList.add('competition');
+                const restartControl = document.querySelector('.btn-restart');
+                if (restartControl) restartControl.style.display = 'none';
                 if (!isCompetitionReady) {
                     document.getElementById('gameStatusText').textContent = 'Round details unavailable';
                     showToast('Competition round details are missing. Scores cannot be saved.', 'error');
@@ -452,19 +460,27 @@
             const iframe = document.getElementById('gameIframe');
             
             iframe.addEventListener('load', function() {
+                // Set DEMO/COMPETITION mode before the player can interact with the game.
+                sendMessageToGame({
+                    type: 'init',
+                    userId: params.user,
+                    eventId: params.event,
+                    roundNumber: params.round,
+                    roundId: params.roundId,
+                    isDemo: params.demo
+                });
+                // If the round expired before the iframe finished loading, the first
+                // timeout message may have arrived before the game installed its listener.
+                // Re-send after init so a late-loading iframe can never start a closed round.
+                if (!params.demo && Number.isFinite(roundEndTimestamp) &&
+                    Date.now() + wrapperClockOffsetMs >= roundEndTimestamp) {
+                    roundTimeoutSent = true;
+                    sendMessageToGame({ type: 'roundTimeout' });
+                }
                 setTimeout(() => {
                     document.getElementById('loadingOverlay').classList.add('hidden');
                     gameLoaded = true;
                     console.log('✅ Flappy Bird game loaded successfully!');
-                    
-                    // Send initial data to game
-                    sendMessageToGame({
-                        type: 'init',
-                        userId: params.user,
-                        eventId: params.event,
-                        roundNumber: params.round,
-                        isDemo: params.demo
-                    });
                 }, 1500);
             });
 
@@ -504,7 +520,7 @@
             const iframe = document.getElementById('gameIframe');
             if (iframe && iframe.contentWindow) {
                 try {
-                    iframe.contentWindow.postMessage(data, '*');
+                    iframe.contentWindow.postMessage(data, window.location.origin);
                     console.log('📤 Sent to game:', data);
                 } catch (e) {
                     console.log('⚠️ Could not send message to game:', e.message);
@@ -539,6 +555,10 @@
                     const finalScore = Number(data.score);
                     if (!Number.isSafeInteger(finalScore) || finalScore < 0) return;
                     gameOverReceived = true;
+                    if (!params.demo && params.game && params.roundId && params.user) {
+                        // Persist terminal client state so returning to the lobby cannot offer a second Play Now.
+                        localStorage.setItem('shoraAttemptTerminal:' + params.game + ':' + params.roundId + ':' + params.user, '1');
+                    }
                     score = finalScore;
                     updateScoreDisplay(finalScore);
                     document.getElementById('gameStatusText').textContent = 'Game Over';
@@ -550,11 +570,6 @@
                     }
                     if (!isCompetitionReady) {
                         document.getElementById('gameStatusText').textContent = 'Score Not Saved · Invalid Round';
-                        break;
-                    }
-                    if (Date.now() >= roundEndTimestamp) {
-                        document.getElementById('gameStatusText').textContent = 'Round Ended · Score Not Saved';
-                        showToast('This round has ended. Your score was not submitted.', 'error');
                         break;
                     }
                     if (!scoreSaveRequested && window.opener && !window.opener.closed) {
@@ -577,6 +592,14 @@
                     scoreSaveRequested = false;
                     console.log('🎮 Flappy Bird attempt started!');
                     document.getElementById('gameStatusText').textContent = 'Playing';
+                    if (!params.demo && window.opener && !window.opener.closed) {
+                        window.opener.postMessage({
+                            type: 'shoraCompetitionAttemptStarted',
+                            gameId: params.game,
+                            userId: params.user,
+                            roundId: params.roundId
+                        }, window.location.origin);
+                    }
                     break;
 
                 case 'gameReady':
@@ -650,7 +673,7 @@
             if (params.demo) { timerEl.textContent = 'No limit'; return; }
             if (!Number.isFinite(roundEndTimestamp)) { timerEl.textContent = '--:--'; return; }
             const updateRoundCountdown = () => {
-                const remaining = Math.max(0, Math.ceil((roundEndTimestamp - Date.now()) / 1000));
+                const remaining = Math.max(0, Math.ceil((roundEndTimestamp - (Date.now() + wrapperClockOffsetMs)) / 1000));
                 const hours = Math.floor(remaining / 3600);
                 const minutes = Math.floor((remaining % 3600) / 60);
                 const seconds = remaining % 60;
@@ -658,8 +681,12 @@
                     ? `${String(hours).padStart(2,'0')}:${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`
                     : `${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`;
                 if (remaining === 0) {
-                    document.getElementById('gameStatusText').textContent = 'Round Ended';
+                    document.getElementById('gameStatusText').textContent = 'Round Ended · Finalizing Score';
                     if (timerInterval) clearInterval(timerInterval);
+                    if (!params.demo && !roundTimeoutSent) {
+                        roundTimeoutSent = true;
+                        sendMessageToGame({ type: 'roundTimeout' });
+                    }
                 }
             };
             updateRoundCountdown();
@@ -671,6 +698,10 @@
         // ========================================
 
         function restartGame() {
+            if (!params.demo && (gameOverReceived || roundTimeoutSent)) {
+                showToast('Your one competition attempt has ended. Play Again is disabled.', 'warning');
+                return;
+            }
             console.log('🔄 Restarting game...');
             
             // Send restart message to game
