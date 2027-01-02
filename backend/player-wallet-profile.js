@@ -10,7 +10,7 @@ async function ensurePlayerWalletProfile(profileRef, authUser, body = {}) {
 
     const requestedUsername = typeof body.username === 'string' ? body.username.trim().slice(0, 40) : '';
     const requestedPhone = typeof body.phone === 'string' ? body.phone.trim().slice(0, 20) : '';
-    if (requestedPhone && !/^\\+2507\\d{8}$/.test(requestedPhone)) {
+    if (requestedPhone && !/^\+2507\d{8}$/.test(requestedPhone)) {
         throw new TypeError('The phone number format is invalid');
     }
 
