@@ -1531,6 +1531,14 @@
             const round = game.currentRound;
             const roundId = round?.roundId;
             if (!roundId) { showToast('No active round found', 'error'); return; }
+            // The browser terminal marker closes the lobby action immediately after Game Over,
+            // even while the server score request or round-player snapshot is still refreshing.
+            const terminalKey = 'shoraAttemptTerminal:' + gameId + ':' + roundId + ':' + currentUser.uid;
+            if (localStorage.getItem(terminalKey) === '1') {
+                showToast('Your one attempt for this round has ended. Wait for the next round.', 'warning');
+                processGames(latestGamesSnapshot);
+                return;
+            }
             if (Date.now() + serverClockOffsetMs >= Date.parse(round.endTime)) {
                 refreshAuthoritativeRounds(latestGamesSnapshot);
                 showToast('This round has ended. Wait for the next round.', 'warning');
