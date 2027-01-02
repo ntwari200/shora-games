@@ -1509,4 +1509,42 @@ app.listen(PORT, () => {
     console.log(`🚀 API Server running on port ${PORT}`);
     console.log(`📡 Neon: ${process.env.DATABASE_URL ? 'Configured' : 'Not configured'}`);
     console.log(`🔥 Firebase: ${process.env.FIREBASE_SERVICE_ACCOUNT ? 'Configured' : 'Not configured'}`);
+
+    // Run the idempotent round finalizer from the always-on API process. This
+    // avoids a five-minute cron delay that would make 5/10-second breaks false.
+    const workerSecret = process.env.GAME_ROUND_WORKER_SECRET || '';
+    if (workerSecret.length < 32) {
+        console.warn('⚠️ Game round finalizer poller disabled: GAME_ROUND_WORKER_SECRET is not configured.');
+        return;
+    }
+    let stopping = false;
+    let inFlight = false;
+    let failureDelayMs = 1000;
+    const pollFinalizer = async () => {
+        if (stopping || inFlight) return;
+        inFlight = true;
+        try {
+            const response = await fetch(`http://127.0.0.1:${PORT}/api/internal/game-rounds/finalize`, {
+                method: 'POST',
+                headers: { 'x-shora-worker-secret': workerSecret, 'content-type': 'application/json' },
+                body: '{}',
+                signal: AbortSignal.timeout(15000)
+            });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error('Finalizer HTTP ' + response.status + ': ' + String(body.error || 'unknown error'));
+            failureDelayMs = 1000;
+            if (Number(body.processed || 0) > 0 || Number(body.walletEntriesApplied || 0) > 0 || Number(body.walletEntriesFailed || 0) > 0) {
+                console.log('🎮 Game round worker:', JSON.stringify({ processed: body.processed || 0, applied: body.walletEntriesApplied || 0, failed: body.walletEntriesFailed || 0, results: body.results || [] }));
+            }
+        } catch (error) {
+            console.error('Game round finalizer poll failed:', error.message);
+            failureDelayMs = Math.min(10000, Math.max(1000, failureDelayMs * 2));
+        } finally {
+            inFlight = false;
+            if (!stopping) setTimeout(pollFinalizer, failureDelayMs);
+        }
+    };
+    process.on('SIGTERM', () => { stopping = true; console.log('Game round finalizer poller stopping on SIGTERM'); });
+    process.on('SIGINT', () => { stopping = true; console.log('Game round finalizer poller stopping on SIGINT'); });
+    setTimeout(pollFinalizer, 1000);
 });
