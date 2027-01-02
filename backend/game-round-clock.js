@@ -40,8 +40,9 @@ function resolveGameRound({ gameId, game, now = Date.now(), legacyIdCutoverAt = 
     const pending = game.pendingRoundSettings;
     const effectiveAt = pending?.effectiveAt ? Date.parse(pending.effectiveAt) : NaN;
     const pendingActive = Number.isFinite(effectiveAt) && nowMs >= effectiveAt;
-    const settings = pendingActive ? pending : base;
-    const durationMinutes = positiveDuration(settings.duration);
+    const sourceSettings = pendingActive ? pending : base;
+    const durationMinutes = positiveDuration(sourceSettings.duration);
+    const settings = { ...sourceSettings, duration: durationMinutes };
     const durationMs = durationMinutes * 60_000;
 
     const cutoverMs = legacyIdCutoverAt === null ? NaN : Date.parse(legacyIdCutoverAt);
