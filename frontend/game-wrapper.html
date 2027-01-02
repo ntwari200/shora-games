@@ -978,7 +978,21 @@ const db = getDatabase(app);
         const USER_ID = params.get('user') || '';
         const DEMO_MODE = params.get('demo') === 'true';
 
-        const GAME_URL = 'games/ninja-run/index.html';
+        function resolveConfiguredGameUrl(value, fallback) {
+            const candidate = String(value || fallback).trim();
+            try {
+                const parsed = new URL(candidate, window.location.href);
+                if (!['https:', 'http:'].includes(parsed.protocol) ||
+                    (window.location.protocol === 'https:' && parsed.protocol !== 'https:')) {
+                    throw new Error('Game URL must use a secure HTTP(S) address.');
+                }
+                return parsed.href;
+            } catch (error) {
+                console.error('Invalid Admin-configured game URL; using bundled fallback:', error);
+                return new URL(fallback, window.location.href).href;
+            }
+        }
+        const GAME_URL = resolveConfiguredGameUrl(params.get('gameUrl'), 'games/ninja-run/index.html');
 
         const IS_TOURNAMENT_MODE = !DEMO_MODE && EVENT_ID && USER_ID;
         const IS_DEMO_MODE = DEMO_MODE || !IS_TOURNAMENT_MODE;
@@ -2780,10 +2794,13 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    const timestamp = Date.now();
-    const gameUrl = GAME_URL + '?event=' + EVENT_ID + '&user=' + USER_ID + '&demo=' + IS_DEMO_MODE + '&t=' + timestamp;
-    console.log('📁 Loading game from:', gameUrl);
-    frame.src = gameUrl;
+    const gameUrl = new URL(GAME_URL, window.location.href);
+    gameUrl.searchParams.set('event', EVENT_ID);
+    gameUrl.searchParams.set('user', USER_ID);
+    gameUrl.searchParams.set('demo', String(IS_DEMO_MODE));
+    gameUrl.searchParams.set('t', String(Date.now()));
+    console.log('📁 Loading Admin-configured game from:', gameUrl.href);
+    frame.src = gameUrl.href;
 
     let progress = 0;
     let loadAttempts = 0;
