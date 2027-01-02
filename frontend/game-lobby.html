@@ -723,6 +723,8 @@
         let attemptTokens = {};
         let attemptHeartbeatTimers = {};
         let interruptedAttemptKeys = {};
+        let scoreRetryInFlight = {};
+        let scoreRetryAttempted = {};
         let gamesListenerUnsubscribe = null;
         let latestGamesSnapshot = {};
         let activeGameWindow = null;
@@ -898,6 +900,43 @@
                         return;
                     }
                     if (roundPlayerSubscriptions[gameId] !== subscription) return;
+
+                    // Recover a score that was stored in Neon but rejected by the
+                    // initial Firebase transaction callback. Retry only the exact
+                    // original score and token; the API enforces idempotency.
+                    const retryKey = gameId + '/' + roundId;
+                    const retryToken = localStorage.getItem('shoraAttemptToken:' + gameId + ':' + roundId);
+                    const retryScore = result.attempt && result.attempt.score;
+                    if (result.attempt?.status === 'rejected' && retryToken &&
+                        Number.isFinite(Number(retryScore)) && !scoreRetryAttempted[retryKey] &&
+                        !scoreRetryInFlight[retryKey]) {
+                        scoreRetryInFlight[retryKey] = true;
+                        scoreRetryAttempted[retryKey] = true;
+                        try {
+                            const retryAuth = await currentUser.getIdToken();
+                            const retryResponse = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) +
+                                '/rounds/' + encodeURIComponent(roundId) + '/score', {
+                                method: 'POST',
+                                headers: { 'Authorization': 'Bearer ' + retryAuth, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                                body: JSON.stringify({ score: Number(retryScore), attemptToken: retryToken })
+                            });
+                            const retryResult = await retryResponse.json().catch(() => ({}));
+                            if (retryResponse.ok && retryResult.saved === true) {
+                                localStorage.removeItem('shoraAttemptToken:' + gameId + ':' + roundId);
+                                delete attemptTokens[retryKey];
+                                if (attemptHeartbeatTimers[retryKey]) clearInterval(attemptHeartbeatTimers[retryKey]);
+                                delete attemptHeartbeatTimers[retryKey];
+                                showToast('Recovered and saved your score: ' + retryResult.score, 'success');
+                            } else {
+                                console.warn('Automatic score recovery was not confirmed:', retryResult.error || retryResponse.status);
+                            }
+                        } catch (retryError) {
+                            console.warn('Automatic score recovery failed:', retryError);
+                        } finally {
+                            scoreRetryInFlight[retryKey] = false;
+                        }
+                    }
+
                     roundPlayerCounts[key] = Number(result.playerCount || 0);
                     roundPlayerRecords[key] = result.player && currentUser
                         ? { [currentUser.uid]: result.player } : {};
