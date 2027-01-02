@@ -504,7 +504,7 @@
                 </span>
                 <span class="balance-display">
                     <i class="fas fa-coins"></i>
-                    <span id="balanceDisplay">0</span> RWF
+                    <span id="balanceDisplay">0</span> TEST_CREDIT
                 </span>
                 <button class="logout-btn" id="logoutBtn">
                     <i class="fas fa-sign-out-alt"></i> <span class="logout-text">Logout</span>
@@ -581,7 +581,7 @@
             <div class="stat-card">
                 <span class="stat-icon"><i class="fas fa-wallet"></i></span>
                 <div class="stat-label">Available Balance</div>
-                <div class="stat-number green" id="statBalance">0 RWF</div>
+                <div class="stat-number green" id="statBalance">0 TEST_CREDIT</div>
                 <span class="stat-change up"><i class="fas fa-check-circle"></i> Ready to play</span>
             </div>
         </div>
@@ -656,7 +656,7 @@
             <div class="sub" id="modalSub">Add funds to your account</div>
             <form id="modalForm" onsubmit="handleModalSubmit(event)">
                 <div class="form-group">
-                    <label>Amount (RWF)</label>
+                    <label>Amount (TEST_CREDIT)</label>
                     <input type="number" id="modalAmount" placeholder="Enter amount" min="100" required>
                 </div>
                 <div class="form-group">
@@ -843,7 +843,7 @@ onAuthStateChanged(auth, async (user) => {
                 username: currentUser.displayName || 'Player',
                 email: currentUser.email || 'No email',
                 phone: 'Not provided',
-                balance: 5000,
+                balance: 10000,
                 status: 'active',
                 createdAt: new Date().toISOString()
             };
@@ -922,7 +922,7 @@ onAuthStateChanged(auth, async (user) => {
                 statusBadge.className = 'status-badge pending';
             }
 
-            document.getElementById('statBalance').textContent = userData.balance.toLocaleString() + ' RWF';
+            document.getElementById('statBalance').textContent = userData.balance.toLocaleString() + ' TEST_CREDIT';
         }
 
         // ========================================
@@ -964,13 +964,15 @@ onAuthStateChanged(auth, async (user) => {
 
         window.handleModalSubmit = async function(event) {
             event.preventDefault();
+            showToast('Deposits and withdrawals are disabled during the TEST_CREDIT testing phase.', 'error');
+            return;
 
             const amount = parseInt(document.getElementById('modalAmount').value);
             const method = document.getElementById('modalMethod').value;
             const phone = document.getElementById('modalPhone').value.trim();
 
             if (!amount || amount < 100) {
-                showToast('Please enter a valid amount (minimum 100 RWF)', 'error');
+                showToast('Deposits and withdrawals are disabled during the TEST_CREDIT phase', 'error');
                 return;
             }
 
