@@ -24,7 +24,7 @@ on:
       - "backend/game-settlement-wallet.js"
       - "backend/game-settlement-wallet.test.js"
   push:
-    branches: [main, feature/game-round-results-settlement]
+    branches: [main, feature/game-round-results-settlement, staging/frontend-isolation]
     paths:
       - "backend/round-settlement.js"
       - "backend/round-settlement.test.js"
