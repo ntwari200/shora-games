@@ -160,3 +160,42 @@ test('clamps durations above the admin maximum to sixty minutes', () => {
     assert.equal(tooLong.settings.duration, 60);
     assert.equal(Date.parse(tooLong.endTime) - Date.parse(tooLong.startTime), 60 * 60 * 1000);
 });
+
+
+test('resolves the active legacy Kigali round for a per-game cutover bootstrap', () => {
+    const legacy = require('./game-round-clock').resolveLegacyGameRound({
+        gameId: 'flappybird',
+        game: { roundSettings: { duration: 15 } },
+        now: Date.parse('2027-01-02T10:07:00.000Z')
+    });
+    assert.equal(legacy.roundId, 'round_9');
+    assert.equal(legacy.startTime, '2027-01-02T10:00:00.000Z');
+    assert.equal(legacy.endTime, '2027-01-02T10:15:00.000Z');
+});
+
+test('holds the game in a persisted settlement break and starts the next round at its anchor', () => {
+    const game = { roundSettings: { duration: 5 } };
+    const scheduleState = {
+        scheduleAnchorAt: '2027-01-02T10:05:10.000Z',
+        nextRoundNumber: 2,
+        breakUntil: '2027-01-02T10:05:10.000Z',
+        previousRound: {
+            roundId: 'round_flappybird_1798884000000',
+            roundNumber: 1,
+            startTime: '2027-01-02T10:00:00.000Z'
+        }
+    };
+    const duringBreak = resolveGameRound({
+        gameId: 'flappybird', game, now: Date.parse('2027-01-02T10:05:05.000Z'),
+        legacyIdCutoverAt: '2027-01-02T10:00:00.000Z', scheduleState
+    });
+    const next = resolveGameRound({
+        gameId: 'flappybird', game, now: Date.parse('2027-01-02T10:05:10.000Z'),
+        legacyIdCutoverAt: '2027-01-02T10:00:00.000Z', scheduleState
+    });
+    assert.equal(duringBreak.status, 'break');
+    assert.equal(duringBreak.isOpen, false);
+    assert.equal(duringBreak.endTime, '2027-01-02T10:05:10.000Z');
+    assert.equal(next.roundNumber, 2);
+    assert.equal(next.startTime, '2027-01-02T10:05:10.000Z');
+});
