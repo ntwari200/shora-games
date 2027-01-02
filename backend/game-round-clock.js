@@ -1,6 +1,10 @@
 'use strict';
 
 const TIME_ZONE = 'Africa/Kigali';
+const KIGALI_UTC_OFFSET_MS = 2 * 60 * 60 * 1000;
+// Stable historical Kigali-midnight anchor. With no rollout cutover configured,
+// this keeps intervals continuous instead of restarting the schedule every day.
+const CONTINUOUS_SCHEDULE_EPOCH_MS = Date.UTC(1970, 0, 1) - KIGALI_UTC_OFFSET_MS;
 const formatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: TIME_ZONE,
     year: 'numeric', month: '2-digit', day: '2-digit'
@@ -18,9 +22,7 @@ function kigaliMidnightUtc(nowMs) {
             .filter(part => part.type !== 'literal')
             .map(part => [part.type, Number(part.value)])
     );
-
-    // Kigali is UTC+02:00 and does not observe daylight saving time.
-    return Date.UTC(parts.year, parts.month - 1, parts.day) - 2 * 60 * 60 * 1000;
+    return Date.UTC(parts.year, parts.month - 1, parts.day) - KIGALI_UTC_OFFSET_MS;
 }
 
 function resolveGameRound({ gameId, game, now = Date.now(), legacyIdCutoverAt = null }) {
@@ -42,32 +44,36 @@ function resolveGameRound({ gameId, game, now = Date.now(), legacyIdCutoverAt = 
     const durationMinutes = positiveDuration(settings.duration);
     const durationMs = durationMinutes * 60_000;
 
+    const cutoverMs = legacyIdCutoverAt === null ? NaN : Date.parse(legacyIdCutoverAt);
+    const hasCutover = Number.isFinite(cutoverMs);
     let roundStartMs;
     let roundNumber;
-    let dailyBoundaryMs = null;
+    let preserveLegacyId = false;
+
     if (pendingActive) {
+        // Admin changes start a fresh, immutable schedule at their effective boundary.
         const elapsed = nowMs - effectiveAt;
         roundNumber = Math.floor(elapsed / durationMs) + 1;
         roundStartMs = effectiveAt + (roundNumber - 1) * durationMs;
-    } else {
+    } else if (hasCutover && nowMs < cutoverMs) {
+        // Before rollout, retain the old Kigali-day schedule so active players
+        // continue using the exact legacy round ID until the approved cutover.
         const dayStartMs = kigaliMidnightUtc(nowMs);
-        dailyBoundaryMs = dayStartMs + 24 * 60 * 60 * 1000;
-        const elapsed = nowMs - dayStartMs;
-        const index = Math.floor(elapsed / durationMs);
+        const index = Math.floor((nowMs - dayStartMs) / durationMs);
         roundNumber = index + 1;
         roundStartMs = dayStartMs + index * durationMs;
+        preserveLegacyId = roundStartMs < cutoverMs;
+    } else {
+        // After cutover (or in isolated tests without a cutover), rounds run
+        // continuously. No midnight cap and no daily round-number reset.
+        const anchorMs = hasCutover ? cutoverMs : CONTINUOUS_SCHEDULE_EPOCH_MS;
+        const elapsed = nowMs - anchorMs;
+        roundNumber = Math.floor(elapsed / durationMs) + 1;
+        roundStartMs = anchorMs + (roundNumber - 1) * durationMs;
     }
 
-    // Do not let a daily round cross Kigali midnight: the next day's round
-    // schedule starts at midnight, so cap the final partial round there.
-    const roundEndMs = dailyBoundaryMs === null
-        ? roundStartMs + durationMs
-        : Math.min(roundStartMs + durationMs, dailyBoundaryMs);
+    const roundEndMs = roundStartMs + durationMs;
     const status = nowMs >= roundStartMs && nowMs < roundEndMs ? 'open' : 'ended';
-    const cutoverMs = legacyIdCutoverAt === null ? NaN : Date.parse(legacyIdCutoverAt);
-    // Keep the currently active legacy daily round ID during a controlled rollout.
-    // The first round whose start is at/after cutover receives the canonical unique ID.
-    const preserveLegacyId = !pendingActive && Number.isFinite(cutoverMs) && roundStartMs < cutoverMs;
     const roundId = preserveLegacyId ? `round_${roundNumber}` : `round_${gameId}_${roundStartMs}`;
 
     return Object.freeze({
