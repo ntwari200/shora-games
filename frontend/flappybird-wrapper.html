@@ -466,6 +466,7 @@
                     userId: params.user,
                     eventId: params.event,
                     roundNumber: params.round,
+                    roundId: params.roundId,
                     isDemo: params.demo
                 });
                 setTimeout(() => {
@@ -546,6 +547,10 @@
                     const finalScore = Number(data.score);
                     if (!Number.isSafeInteger(finalScore) || finalScore < 0) return;
                     gameOverReceived = true;
+                    if (!params.demo && params.game && params.roundId && params.user) {
+                        // Persist terminal client state so returning to the lobby cannot offer a second Play Now.
+                        localStorage.setItem('shoraAttemptTerminal:' + params.game + ':' + params.roundId + ':' + params.user, '1');
+                    }
                     score = finalScore;
                     updateScoreDisplay(finalScore);
                     document.getElementById('gameStatusText').textContent = 'Game Over';
