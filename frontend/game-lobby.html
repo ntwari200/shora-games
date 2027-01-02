@@ -1560,10 +1560,21 @@
             activeGameWindow = popup;
             const storageKey = 'shoraAttemptToken:' + gameId + ':' + roundId;
             try {
-                const playerRef = ref(db, 'rounds/' + gameId + '/' + roundId + '/players/' + currentUser.uid);
-                const snapshot = await get(playerRef);
-                if (!snapshot.exists()) { popup.close(); showToast('Please join the round first!', 'error'); return; }
-                const player = snapshot.val() || {};
+                // Read participation through the authenticated API, not directly from
+                // Firebase client rules. The backend remains authoritative for joins.
+                const participationToken = await currentUser.getIdToken();
+                const participationResponse = await fetch(GAME_ROUND_API_BASE + '/games/' +
+                    encodeURIComponent(gameId) + '/rounds/' + encodeURIComponent(roundId) + '/players/summary', {
+                    method: 'GET', cache: 'no-store',
+                    headers: { 'Authorization': 'Bearer ' + participationToken, 'Accept': 'application/json' }
+                });
+                const participation = await participationResponse.json().catch(() => ({}));
+                if (!participationResponse.ok || participation.joined !== true || !participation.player) {
+                    popup.close();
+                    showToast('Please join the current round first, then refresh the lobby.', 'error');
+                    return;
+                }
+                const player = participation.player;
                 let attemptToken = localStorage.getItem(storageKey);
                 const isRecovery = Boolean(attemptToken && player.attemptStartedAt && player.hasPlayed !== true);
                 if (player.hasPlayed === true || (player.attemptStartedAt && !attemptToken) || (player.attemptClaimed === true && !attemptToken)) {
