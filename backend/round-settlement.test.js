@@ -140,3 +140,26 @@ test('platform fee and prize amounts use integer credits and preserve the pool i
   assert.equal(result.prizePool, 273);
   assert.ok(result.totalCredited + result.platformFee <= result.totalCollected);
 });
+
+
+test('a round with exactly one joined player refunds the full entry fee even if they played', () => {
+  const result = calculateRoundSettlement({
+    entryFee: 100, platformFeePercent: 10, distributionModel: 'winner',
+    participants: [{ uid: 'solo', hasPlayed: true, score: 999 }]
+  });
+  assert.equal(result.outcome, 'single-player-refund');
+  assert.equal(result.totalJoined, 1);
+  assert.equal(result.totalPlayed, 1);
+  assert.equal(result.platformFee, 0);
+  assert.equal(result.prizePool, 0);
+  assert.deepEqual(result.payouts.map(p => ({ refund: p.refund, prize: p.prize })), [{ refund: 100, prize: 0 }]);
+});
+
+test('a round with one joined player who never started also refunds the full entry fee', () => {
+  const result = calculateRoundSettlement({
+    entryFee: 100, platformFeePercent: 10,
+    participants: [{ uid: 'solo', hasPlayed: false }]
+  });
+  assert.equal(result.outcome, 'no-valid-scores-refund');
+  assert.deepEqual(result.payouts.map(p => p.refund), [100]);
+});
