@@ -81,10 +81,12 @@ The join migration stores the game name, round times, round settings, prize sett
 
 ## Required deployment steps
 
-1. Review and apply all three additive Neon migrations:
+1. Review and apply the five additive Neon migrations in this order:
    - `backend/migrations/20261231_game_round_joins.sql`
    - `backend/migrations/20261231_game_round_attempts.sql`
    - `backend/migrations/20261231_game_round_results.sql`
+   - `backend/migrations/20270101_game_attempt_recovery.sql`
+   - `backend/migrations/20270101_game_attempt_status_lifecycle.sql` (required: expands the attempt status CHECK constraint to permit recovery and terminal lifecycle states)
 2. Configure the main Render backend with:
    - `GAME_ROUND_ID_CUTOVER_AT`: ISO 8601 UTC cutover timestamp.
    - `GAME_ROUND_WORKER_SECRET`: at least 32 random characters.
