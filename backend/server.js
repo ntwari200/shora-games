@@ -240,10 +240,24 @@ async function readAuthoritativeGameRound(gameId) {
     if (!stateResult.rows.length) throw Object.assign(new Error('Per-game round clock state could not be initialized'), { statusCode: 503 });
     const state = stateResult.rows[0];
     const previousRound = state.previous_round_id ? { roundId: state.previous_round_id, roundNumber: Number(state.previous_round_number || 0), startTime: state.previous_round_start_at } : null;
-    const round = resolveGameRound({
+    let round = resolveGameRound({
         gameId, game, now, legacyIdCutoverAt: state.legacy_cutover_at,
         scheduleState: { scheduleAnchorAt: state.schedule_anchor_at, nextRoundNumber: Number(state.next_round_number), breakUntil: state.break_until, previousRound }
     });
+    if (round.status === 'open') {
+        const settling = await pool.query(
+            "SELECT joins.round_id, MIN(joins.round_started_at) AS round_started_at, MIN(joins.round_end_at) AS round_end_at, MIN(joins.round_number) AS round_number FROM game_round_joins AS joins WHERE joins.game_id = $1 AND joins.round_end_at <= NOW() AND joins.status IN ('reserved', 'charged', 'joined') AND NOT EXISTS (SELECT 1 FROM game_round_results AS result WHERE result.game_id = joins.game_id AND result.round_id = joins.round_id) GROUP BY joins.round_id ORDER BY MIN(joins.round_end_at) ASC LIMIT 1",
+            [gameId]
+        );
+        if (settling.rows.length) {
+            const pendingRound = settling.rows[0];
+            round = Object.freeze({ ...round, roundId: pendingRound.round_id,
+                roundNumber: Number(pendingRound.round_number || 0), startTime: pendingRound.round_started_at,
+                endTime: pendingRound.round_end_at, startTimeMs: new Date(pendingRound.round_started_at).getTime(),
+                endTimeMs: new Date(pendingRound.round_end_at).getTime(), status: 'settling',
+                isOpen: false, isEnded: true, nextStartTime: null });
+        }
+    }
     return { game, round, now, clockState: state };
 }
 
@@ -685,7 +699,7 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
             const breakSeconds = playedCount === 0 ? 0 : playedCount === 1
                 ? (Number.isInteger(configuredRefundBreak) ? Math.max(2, Math.min(15, configuredRefundBreak)) : 5)
                 : (Number.isInteger(configuredBreak) ? Math.max(3, Math.min(30, configuredBreak)) : 10);
-            const nextStartMs = new Date(first.round_end_at).getTime() + breakSeconds * 1000;
+            const nextStartMs = Date.now() + breakSeconds * 1000;
             const currentRoundNumber = Number(first.round_number || dueRound.round_number || 1);
             await client.query(
                 'UPDATE game_round_clock_state SET schedule_anchor_at = $2, next_round_number = $3, break_until = CASE WHEN $4 > 0 THEN $2 ELSE NULL END, previous_round_id = $5, previous_round_number = $6, previous_round_start_at = $7, previous_round_end_at = $8, updated_at = NOW() WHERE game_id = $1',
