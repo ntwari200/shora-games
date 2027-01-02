@@ -1714,10 +1714,14 @@
             };
             try {
                 if (!currentUser || data.userId !== currentUser.uid) return reject('Player identity could not be verified.');
-                if (!allGames.some(item => item.id === data.gameId)) return reject('Unknown game.');
+                const gameConfig = allGames.find(item => item.id === data.gameId);
+                if (!gameConfig) return reject('Unknown game.');
                 if (!attemptToken) return reject('No active one-time competition attempt was found.');
                 const submittedScore = Number(data.score);
-                if (!Number.isSafeInteger(submittedScore) || submittedScore < 0 || submittedScore > 1000000000) return reject('Invalid score.');
+                const scoreType = gameConfig.scoreConfig?.valueType || 'integer';
+                const validScore = Number.isFinite(submittedScore) && submittedScore >= 0 && submittedScore <= 1000000000 &&
+                    (scoreType === 'decimal' || Number.isSafeInteger(submittedScore));
+                if (!validScore) return reject('Score does not match this game\'s configured score type.');
                 const idToken = await currentUser.getIdToken();
                 const response = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(data.gameId) +
                     '/rounds/' + encodeURIComponent(data.roundId) + '/score', {
