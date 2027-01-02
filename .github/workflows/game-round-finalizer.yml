@@ -1,8 +1,6 @@
 name: Finalize expired game rounds
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -10,9 +8,8 @@ permissions:
 
 jobs:
   finalize:
-    # Scheduled workflows run from the default branch. Keep manual runs
-    # restricted to main too, so this cannot accidentally target production
-    # from an experimental branch.
+    # Manual recovery only. The always-on Render worker provides the
+    # low-latency production polling required for 5/10-second breaks.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
