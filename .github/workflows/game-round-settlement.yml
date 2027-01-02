@@ -1,0 +1,65 @@
+name: Game round settlement tests
+
+on:
+  pull_request:
+    paths:
+      - "backend/round-settlement.js"
+      - "backend/round-settlement.test.js"
+      - "backend/game-round-clock.js"
+      - "backend/game-round-clock.test.js"
+      - "backend/server.js"
+      - "frontend/game-lobby.html"
+      - "backend/package.json"
+      - ".github/workflows/game-round-settlement.yml"
+      - "backend/game-attempts.js"
+      - "backend/game-attempts.test.js"
+      - "backend/migrations/20261231_game_round_attempts.sql"
+      - "frontend/flappybird-wrapper.html"
+      - "frontend/games/flappybird/fb.js"
+      - "backend/game-join-wallet.js"
+      - "backend/game-join-wallet.test.js"
+      - "backend/migrations/20261231_game_round_joins.sql"
+      - "backend/game-settlement-wallet.js"
+      - "backend/game-settlement-wallet.test.js"
+  push:
+    branches: [main, feature/game-round-results-settlement]
+    paths:
+      - "backend/round-settlement.js"
+      - "backend/round-settlement.test.js"
+      - "backend/game-round-clock.js"
+      - "backend/game-round-clock.test.js"
+      - "backend/server.js"
+      - "frontend/game-lobby.html"
+      - "backend/package.json"
+      - ".github/workflows/game-round-settlement.yml"
+
+      - "backend/game-attempts.js"
+      - "backend/game-attempts.test.js"
+      - "backend/migrations/20261231_game_round_attempts.sql"
+      - "frontend/flappybird-wrapper.html"
+      - "frontend/games/flappybird/fb.js"
+      - "backend/game-join-wallet.js"
+      - "backend/game-join-wallet.test.js"
+      - "backend/migrations/20261231_game_round_joins.sql"
+      - "backend/game-settlement-wallet.js"
+      - "backend/game-settlement-wallet.test.js"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm test
+      - name: Syntax-check game lobby module
+        run: |
+          node -e 'const fs=require("fs"); const html=fs.readFileSync("../frontend/game-lobby.html","utf8"); const q=String.fromCharCode(34); const tag="<script type="+q+"module"+q+">"; const start=html.indexOf(tag); const end=html.indexOf("</script>",start); if(start<0||end<0) throw new Error("Module script not found"); fs.writeFileSync("/tmp/game-lobby.mjs",html.slice(start+tag.length,end));'
+          node --check /tmp/game-lobby.mjs
+          node --check server.js
+          node --check ../frontend/games/flappybird/fb.js
+          node -e 'const fs=require("fs"); const html=fs.readFileSync("../frontend/flappybird-wrapper.html","utf8"); const tag="<script>"; const start=html.indexOf(tag); const end=html.indexOf("</script>",start); if(start<0||end<0) throw new Error("Wrapper script not found"); fs.writeFileSync("/tmp/flappybird-wrapper.js",html.slice(start+tag.length,end));'
+          node --check /tmp/flappybird-wrapper.js
