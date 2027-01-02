@@ -792,9 +792,13 @@ app.post('/api/games/:gameId/rounds/:roundId/attempt/start', requireFirebaseUser
         if (!round.isOpen || now >= round.endTimeMs) return res.status(410).json({ code: 'ROUND_ENDED', error: 'The round has ended' });
         const updated = await pool.query(
             `UPDATE game_round_attempts
-             SET started_at = COALESCE(started_at, NOW())
+             SET started_at = COALESCE(started_at, NOW()),
+                 status = 'claimed', interrupted_at = NULL, recovery_deadline_at = NULL,
+                 last_heartbeat_at = NOW()
              WHERE game_id = $1 AND round_id = $2 AND user_id = $3
-               AND attempt_token_hash = $4 AND status = 'claimed'
+               AND attempt_token_hash = $4
+               AND (status = 'claimed' OR (status = 'interrupted' AND recovery_deadline_at > NOW()))
+               AND round_end_at > NOW()
              RETURNING id, started_at`,
             [gameId, roundId, uid, tokenHash]
         );
