@@ -12,6 +12,9 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "frontend/game-lobby.html"
+      - "frontend/flappybird-wrapper.html"
+      - "frontend/games/flappybird/**"
       - ".github/workflows/game-round-isolated-tests.yml"
 
 jobs:
