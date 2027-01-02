@@ -1306,6 +1306,13 @@
                             <i class="fas fa-hourglass-half"></i> Competition Setup Pending
                         </button>
                     `;
+                } else if (isEnded) {
+                    // A closed round must never offer Play Now, even when the player joined but never started.
+                    buttonsHtml += `
+                        <button class="btn btn-card-blocked" disabled>
+                            <i class="fas fa-clock"></i> Round Ended · Next Round
+                        </button>
+                    `;
                 } else if (userHasJoined && userHasPlayed) {
                     buttonsHtml += `
                         <button class="btn btn-card-blocked" disabled>
@@ -1330,16 +1337,6 @@
                     buttonsHtml += `
                         <button class="btn btn-card-blocked" disabled>
                             <i class="fas fa-sync-alt"></i> Syncing Round...
-                        </button>
-                    `;
-                } else if (isEnded) {
-                    // Round ended - wait for next
-                    const nextRoundTime = new Date(round.endTime);
-                    const timeRemaining = getTimeRemaining(nextRoundTime);
-                    const waitTime = formatCountdown(timeRemaining, false);
-                    buttonsHtml += `
-                        <button class="btn btn-card-blocked" disabled>
-                            <i class="fas fa-clock"></i> Next Round in ${waitTime}
                         </button>
                     `;
                 } else {
