@@ -123,7 +123,25 @@ async function recalculatePositions(tournamentId) {
                 const prizeWon = prizeDist[position] || 0;
                 await pool.query(
                     'UPDATE tournament_players SET prize_won = $1 WHERE id = $2',
-                    [pasync function requireFirebaseUser(req, res, next) {
+                    [prizeWon, players.rows[i].id]
+                );
+            }
+        }
+
+        console.log(`✅ Positions recalculated for tournament ${tournamentId}`);
+        return players.rows.length;
+    } catch (error) {
+        console.error('Error recalculating positions:', error);
+        return 0;
+    }
+}
+
+// ============================================
+// API ROUTES
+// ============================================
+
+// Health Check
+async function requireFirebaseUser(req, res, next) {
     const authorization = req.headers.authorization || '';
     const match = authorization.match(/^Bearer\s+(.+)$/i);
     if (!match) return res.status(401).json({ error: 'Firebase authentication is required' });
@@ -1030,24 +1048,6 @@ app.get('/api/games/:gameId/current-round', async (req, res) => {
 
 
 
-rizeWon, players.rows[i].id]
-                );
-            }
-        }
-
-        console.log(`✅ Positions recalculated for tournament ${tournamentId}`);
-        return players.rows.length;
-    } catch (error) {
-        console.error('Error recalculating positions:', error);
-        return 0;
-    }
-}
-
-// ============================================
-// API ROUTES
-// ============================================
-
-// Health Check
 app.get('/api/health', async (req, res) => {
     try {
         await pool.query('SELECT 1');
