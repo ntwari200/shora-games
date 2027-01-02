@@ -54,20 +54,20 @@
 <div class="main-header">
     <div class="logo"><i class="fas fa-gamepad"></i> SHORA</div>
     <div class="wallet-area">
-        <span class="balance-header" id="headerBalance">0 RWF</span>
+        <span class="balance-header" id="headerBalance">0 TEST_CREDIT</span>
         <div class="avatar-icon" onclick="window.location.href='profile.html'"><i class="fas fa-user"></i></div>
     </div>
 </div>
 
-<div class="info-panel"><h3>Add Funds to Your Wallet</h3><p style="color: #888; font-size: 13px;">Select amount to deposit via MTN Mobile Money</p></div>
+<div class="info-panel"><h3>Deposits Temporarily Disabled</h3><p style="color:#888;font-size:13px;">Shora is in testing mode. Your TEST_CREDIT balance is simulated; deposits are not available yet.</p></div>
 
 <div class="amount-grid">
-    <div class="amount-option" data-amount="500">500 RWF</div>
-    <div class="amount-option" data-amount="1000">1,000 RWF</div>
-    <div class="amount-option" data-amount="2000">2,000 RWF</div>
-    <div class="amount-option" data-amount="5000">5,000 RWF</div>
-    <div class="amount-option" data-amount="10000">10,000 RWF</div>
-    <div class="amount-option" data-amount="20000">20,000 RWF</div>
+    <div class="amount-option" data-amount="500">500 TEST_CREDIT</div>
+    <div class="amount-option" data-amount="1000">1,000 TEST_CREDIT</div>
+    <div class="amount-option" data-amount="2000">2,000 TEST_CREDIT</div>
+    <div class="amount-option" data-amount="5000">5,000 TEST_CREDIT</div>
+    <div class="amount-option" data-amount="10000">10,000 TEST_CREDIT</div>
+    <div class="amount-option" data-amount="20000">20,000 TEST_CREDIT</div>
 </div>
 
 <div class="mtn-payment" id="mtnPayment">
@@ -76,7 +76,7 @@
     <i class="fas fa-chevron-right"></i>
 </div>
 
-<button class="join-btn" id="depositBtn">Deposit Now</button>
+<button class="join-btn" id="depositBtn">Deposits Disabled</button>
 
 <div class="bottom-nav">
     <a href="dashboard.html"><i class="fas fa-home"></i><span>Home</span></a>
@@ -133,12 +133,14 @@
     });
 
     document.getElementById('depositBtn').addEventListener('click', async () => {
+        showToast('Deposits are disabled during the TEST_CREDIT testing phase.', true);
+        return;
         if (!selectedAmount) return showToast('Select an amount first', true);
         const btn = document.getElementById('depositBtn');
         setButtonLoading(btn, true);
         const newBalance = (currentUser.balance || 0) + selectedAmount;
         await update(ref(db, `users/${currentUser.uid}`), { balance: newBalance });
-        showToast(`✓ Deposited ${selectedAmount} RWF successfully!`);
+        showToast(`✓ Deposited ${selectedAmount} TEST_CREDIT successfully!`);
         setTimeout(() => window.location.href = 'profile.html', 1500);
     });
 
@@ -149,7 +151,7 @@
             if (snapshot.exists()) {
                 currentUser = snapshot.val();
                 currentUser.uid = user.uid;
-                document.getElementById('headerBalance').innerHTML = (currentUser.balance || 0) + ' RWF';
+                document.getElementById('headerBalance').innerHTML = (currentUser.balance || 0) + ' TEST_CREDIT';
             }
             document.querySelector('.page-loader').classList.add('hidden');
         }

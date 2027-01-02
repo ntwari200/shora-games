@@ -52,20 +52,20 @@
 <div class="main-header">
     <div class="logo"><i class="fas fa-gamepad"></i> SHORA</div>
     <div class="wallet-area">
-        <span class="balance-header" id="headerBalance">0 RWF</span>
+        <span class="balance-header" id="headerBalance">0 TEST_CREDIT</span>
         <div class="avatar-icon" onclick="window.location.href='profile.html'"><i class="fas fa-user"></i></div>
     </div>
 </div>
 
-<div class="info-panel" style="text-align: center;"><h3>Withdraw Funds</h3><p style="color: #888;">Enter amount to send to your MTN Mobile Money</p></div>
+<div class="info-panel" style="text-align:center;"><h3>Withdrawals Temporarily Disabled</h3><p style="color:#888;">Shora is in testing mode. TEST_CREDIT is simulated and cannot be withdrawn.</p></div>
 
 <div style="padding: 0 16px;">
     <div class="info-panel" style="margin: 0 0 20px 0;">
-        <div class="info-row" style="display: flex; justify-content: space-between;"><span>Available Balance</span><span style="color: #FFD700; font-size: 24px; font-weight: bold;" id="availableBalance">0 RWF</span></div>
+        <div class="info-row" style="display: flex; justify-content: space-between;"><span>Available Balance</span><span style="color: #FFD700; font-size: 24px; font-weight: bold;" id="availableBalance">0 TEST_CREDIT</span></div>
     </div>
     <input type="number" id="withdrawAmount" class="withdraw-input" placeholder="Enter amount" min="500">
     <div class="mtn-payment"><div class="mtn-logo"><i class="fas fa-mobile-alt"></i> MTN MoMo</div><div style="flex: 1; margin-left: 16px;">Withdraw to MTN Mobile Money</div></div>
-    <button class="join-btn" id="withdrawBtn">Withdraw Now</button>
+    <button class="join-btn" id="withdrawBtn">Withdrawals Disabled</button>
 </div>
 
 <div class="bottom-nav">
@@ -115,14 +115,16 @@
     }
 
     document.getElementById('withdrawBtn').addEventListener('click', async () => {
+        showToast('Withdrawals are disabled during the TEST_CREDIT testing phase.', true);
+        return;
         const amount = parseInt(document.getElementById('withdrawAmount').value);
-        if (!amount || amount < 500) return showToast('Minimum withdrawal is 500 RWF', true);
+        if (!amount || amount < 500) return showToast('Minimum withdrawal is 500 TEST_CREDIT', true);
         if (amount > currentBalance) return showToast('Insufficient balance', true);
         const btn = document.getElementById('withdrawBtn');
         setButtonLoading(btn, true);
         const newBalance = currentBalance - amount;
         await update(ref(db, `users/${currentUser.uid}`), { balance: newBalance });
-        showToast(`✓ Withdrawal request of ${amount} RWF submitted to MTN MoMo!`);
+        showToast(`✓ Withdrawal request of ${amount} TEST_CREDIT submitted to MTN MoMo!`);
         setTimeout(() => window.location.href = 'profile.html', 1500);
     });
 
@@ -133,8 +135,8 @@
             if (snapshot.exists()) {
                 currentBalance = snapshot.val().balance || 0;
                 currentUser = { uid: user.uid, balance: currentBalance };
-                document.getElementById('headerBalance').innerHTML = currentBalance + ' RWF';
-                document.getElementById('availableBalance').innerHTML = currentBalance + ' RWF';
+                document.getElementById('headerBalance').innerHTML = currentBalance + ' TEST_CREDIT';
+                document.getElementById('availableBalance').innerHTML = currentBalance + ' TEST_CREDIT';
             }
             document.querySelector('.page-loader').classList.add('hidden');
         }
