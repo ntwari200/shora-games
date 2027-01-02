@@ -12,6 +12,9 @@ var playend = false, playdata = [];
 var wxData;
 var shoraAttemptStarted = false;
 var shoraGameOverReported = false;
+var isShoraDemo = false;
+var shoraRoundClosed = false;
+var shoraCompetitionTerminal = false;
 
 // Report game lifecycle events to the same-origin Shora wrapper.
 var sendShoraGameEvent = function(type){
@@ -26,8 +29,11 @@ var sendShoraGameEvent = function(type){
 };
 
 var reportShoraGameOver = function(){
-	if(!shoraAttemptStarted || shoraGameOverReported) return;
+	if(isShoraDemo || !shoraAttemptStarted || shoraGameOverReported) return;
 	shoraGameOverReported = true;
+	shoraCompetitionTerminal = true;
+	death = 1;
+	if(animation) { clearInterval(animation); animation = null; }
 	sendShoraGameEvent('gameOver');
 };
 
@@ -139,7 +145,11 @@ var deathAnimation = function(){
             //alert("您在 " + "Hard" + " 模式中取得 " + score + " 分，右上角分享成绩到朋友圈吧~");
         }
     }
-	ctx.drawImage(ready, width / 2 - 57, height / 2 + 10);
+	// The ready/replay graphic is only actionable before a competition attempt starts.
+	// Never show it after Game Over or after the authoritative round deadline.
+	if(isShoraDemo || (!shoraRoundClosed && !shoraCompetitionTerminal && !shoraGameOverReported)) {
+		ctx.drawImage(ready, width / 2 - 57, height / 2 + 10);
+	}
 	maxScore = Math.max(maxScore, score);
 }
 
@@ -268,11 +278,26 @@ var drawCanvas = function(){
 }
 
 var anim = function(){
-	animation = setInterval(drawCanvas, 1000 / 60);
+	if(animation) clearInterval(animation);
+	animation = setInterval(function(){
+		if(!isShoraDemo && (shoraRoundClosed || shoraCompetitionTerminal || shoraGameOverReported)) {
+			clearInterval(animation);
+			animation = null;
+			return;
+		}
+		drawCanvas();
+	}, 1000 / 60);
 }
 
 var jump = function(){
+	// Competition is a one-attempt state machine. Never reset a started attempt.
+	// Demo mode is intentionally replayable.
+	if(!isShoraDemo){
+		if(shoraRoundClosed || shoraCompetitionTerminal || shoraGameOverReported) return;
+		if(shoraAttemptStarted && death) return;
+	}
 	if(death){
+		if(!isShoraDemo && shoraAttemptStarted) return;
 		dist = 0;
 		birdY = (height - 112) / 2;
 		birdF = 0;
@@ -289,13 +314,47 @@ var jump = function(){
 			pipes.push(Math.floor(Math.random() * (height - 300 - delta) + 10));
 			pipesDir.push((Math.random() > 0.5));
 		}
-		shoraAttemptStarted = true;
-		shoraGameOverReported = false;
-		sendShoraGameEvent('gameStarted');
+		if(!isShoraDemo){
+			shoraAttemptStarted = true;
+			shoraGameOverReported = false;
+			shoraCompetitionTerminal = false;
+			sendShoraGameEvent('gameStarted');
+		}
 		anim();
 	}
-	birdV = 6;
+	if(!death && (!shoraRoundClosed && (!shoraCompetitionTerminal || isShoraDemo))) birdV = 6;
 }
+
+// Accept only wrapper lifecycle commands from the same-origin parent.
+window.addEventListener('message', function(event){
+	if(event.origin !== window.location.origin || event.source !== window.parent) return;
+	var data = event.data;
+	if(!data || typeof data !== 'object') return;
+	if(data.type === 'init'){
+		isShoraDemo = data.isDemo === true;
+		shoraRoundClosed = false;
+		shoraCompetitionTerminal = false;
+		return;
+	}
+	if(data.type === 'roundTimeout'){
+		if(isShoraDemo) return;
+		// Round closure is terminal even when the player never pressed Play.
+		// An unstarted attempt must not submit a zero score, but it must not remain playable.
+		shoraRoundClosed = true;
+		shoraCompetitionTerminal = true;
+		death = 1;
+		if(animation) { clearInterval(animation); animation = null; }
+		if(shoraAttemptStarted && !shoraGameOverReported){
+			reportShoraGameOver();
+		}
+		if(ctx && canvas) drawCanvas();
+		return;
+	}
+	if(data.type === 'restart'){
+		// The wrapper exposes replay only in Demo. Competition replay is blocked there.
+		if(isShoraDemo && death) jump();
+	}
+});
 
 window.onload = function(){
     //document.addEventListener("touchend", function(e) { e.preventDefault(); }, false);
