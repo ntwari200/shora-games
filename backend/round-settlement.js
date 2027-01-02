@@ -67,7 +67,8 @@ function calculateRoundSettlement(input) {
             username: String(player.username || 'Player'),
             score,
             hasPlayed: player.hasPlayed === true && score !== null,
-            attemptStatus: String(player.attemptStatus || (player.hasPlayed === true ? 'submitted' : 'not_played'))
+            attemptStatus: String(player.attemptStatus || (player.hasPlayed === true ? 'submitted' : 'not_played')),
+            completedAt: player.completedAt ? new Date(player.completedAt).getTime() : null
         };
     });
 
@@ -102,13 +103,25 @@ function calculateRoundSettlement(input) {
         : (FIXED_DISTRIBUTIONS[model] || dynamicDistribution(validPlayers.length));
 
     const direction = input.rankingDirection === 'lower_wins' ? 'lower_wins' : 'higher_wins';
+    const tieBreaker = input.tieBreaker === 'earlier_completion' ? 'earlier_completion' : 'shared_position';
     const compareScore = (a, b) => direction === 'lower_wins' ? a.score - b.score : b.score - a.score;
-    const ranked = validPlayers.slice().sort((a, b) => compareScore(a, b) || a.uid.localeCompare(b.uid));
+    const ranked = validPlayers.slice().sort((a, b) => {
+        const scoreOrder = compareScore(a, b);
+        if (scoreOrder) return scoreOrder;
+        if (tieBreaker === 'earlier_completion') {
+            const aTime = Number.isFinite(a.completedAt) ? a.completedAt : Number.MAX_SAFE_INTEGER;
+            const bTime = Number.isFinite(b.completedAt) ? b.completedAt : Number.MAX_SAFE_INTEGER;
+            if (aTime !== bTime) return aTime - bTime;
+        }
+        return a.uid.localeCompare(b.uid);
+    });
     const groups = [];
     for (const player of ranked) {
         const last = groups[groups.length - 1];
-        if (last && last.score === player.score) last.players.push(player);
-        else groups.push({ score: player.score, players: [player] });
+        const equalScore = last && last.score === player.score;
+        const equalCompletion = tieBreaker !== 'earlier_completion' || last?.completedAt === player.completedAt;
+        if (equalScore && equalCompletion) last.players.push(player);
+        else groups.push({ score: player.score, completedAt: player.completedAt, players: [player] });
     }
 
     // Tied players occupy all affected rank positions and split those positions'
@@ -200,7 +213,7 @@ function calculateRoundSettlement(input) {
         prizePool,
         distributionModel: model,
         configuredPrizeShares: shares,
-        tieRule: 'shared-prize',
+        tieRule: tieBreaker,
         participationBonusEnabled: bonusEnabled,
         participationBonusPerPlayer: bonusPerPlayer,
         participationBonusTotal,
