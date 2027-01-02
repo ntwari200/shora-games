@@ -37,6 +37,24 @@ test('creates a new unique round ID after Kigali midnight', () => {
     assert.match(after.roundId, /^round_flappybird_\d+$/);
 });
 
+test('caps a non-divisor daily duration at Kigali midnight', () => {
+    const beforeMidnight = resolveGameRound({
+        gameId: 'g7',
+        game: { roundSettings: { duration: 7 } },
+        now: Date.parse('2026-12-31T21:59:00.000Z') // 23:59 Kigali
+    });
+    const atMidnight = resolveGameRound({
+        gameId: 'g7',
+        game: { roundSettings: { duration: 7 } },
+        now: Date.parse('2026-12-31T22:00:00.000Z') // 00:00 Kigali next day
+    });
+
+    assert.equal(beforeMidnight.endTime, '2026-12-31T22:00:00.000Z');
+    assert.equal(Date.parse(beforeMidnight.endTime) - Date.parse(beforeMidnight.startTime), 5 * 60 * 1000);
+    assert.equal(atMidnight.startTime, '2026-12-31T22:00:00.000Z');
+    assert.notEqual(beforeMidnight.roundId, atMidnight.roundId);
+});
+
 test('uses pending settings exactly at effectiveAt and anchors the new schedule there', () => {
     const game = {
         roundSettings: { duration: 15, entryFee: 100 },
