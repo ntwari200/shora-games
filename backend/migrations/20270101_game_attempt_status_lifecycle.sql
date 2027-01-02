@@ -18,3 +18,9 @@ ALTER TABLE game_round_attempts
         'expired',
         'rejected'
     ));
+
+-- Decimal score configurations are accepted by the API; BIGINT would reject them.
+-- NUMERIC preserves fractional scores while keeping the configured 1e9 upper bound.
+ALTER TABLE game_round_attempts
+    ALTER COLUMN score TYPE NUMERIC(16,6)
+    USING score::NUMERIC(16,6);
