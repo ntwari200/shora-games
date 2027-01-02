@@ -155,6 +155,66 @@ async function requireFirebaseUser(req, res, next) {
 }
 
 
+app.post('/api/users/profile', requireFirebaseUser, async (req, res) => {
+    if (!firebaseDb) return res.status(503).json({ success: false, error: 'Player profile service is unavailable.' });
+
+    const uid = req.authUser.uid;
+    const email = typeof req.authUser.email === 'string' ? req.authUser.email.toLowerCase() : '';
+    if (!email) return res.status(400).json({ success: false, error: 'The authenticated account has no email address.' });
+
+    const body = req.body || {};
+    const requestedUsername = typeof body.username === 'string' ? body.username.trim().slice(0, 40) : '';
+    const requestedPhone = typeof body.phone === 'string' ? body.phone.trim().slice(0, 20) : '';
+    if (requestedPhone && !/^\+2507\d{8}$/.test(requestedPhone)) {
+        return res.status(400).json({ success: false, error: 'The phone number format is invalid.' });
+    }
+
+    const profileRef = firebaseDb.ref('users/' + uid);
+    const initialProfile = {
+        uid,
+        username: requestedUsername || (req.authUser.name || email.split('@')[0]).slice(0, 40),
+        email,
+        phone: requestedPhone || req.authUser.phone_number || '',
+        verified: req.authUser.email_verified === true,
+        balance: 10000,
+        currency: 'TEST_CREDIT',
+        totalWinnings: 0,
+        gamesPlayed: 0,
+        createdAt: new Date().toISOString(),
+        status: 'active'
+    };
+
+    try {
+        const transaction = await profileRef.transaction(current => {
+            if (current !== null) return;
+            return initialProfile;
+        }, undefined, false);
+
+        const profile = transaction.snapshot.val();
+        if (!profile) {
+            console.error('Player profile transaction returned no profile for UID:', uid);
+            return res.status(503).json({ success: false, error: 'Player profile could not be confirmed. Please retry.' });
+        }
+
+        return res.status(200).json({
+            success: true,
+            created: transaction.committed,
+            profile: {
+                uid,
+                username: profile.username || '',
+                email: profile.email || email,
+                phone: profile.phone || '',
+                balance: Number(profile.balance || 0),
+                verified: req.authUser.email_verified === true
+            }
+        });
+    } catch (error) {
+        console.error('Player profile initialization failed:', error);
+        return res.status(503).json({ success: false, error: 'Player profile could not be initialized. Please retry.' });
+    }
+});
+
+
 function getGameScoreSubmissionGraceSeconds() {
     const raw = process.env.GAME_SCORE_SUBMISSION_GRACE_SECONDS;
     if (raw === undefined || String(raw).trim() === '') return 15;
