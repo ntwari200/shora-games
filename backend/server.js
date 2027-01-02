@@ -278,7 +278,7 @@ app.get('/api/games/:gameId/current-round', async (req, res) => {
         return res.json({ gameId: req.params.gameId, roundId: round.roundId, roundNumber: round.roundNumber,
             startTime: round.startTime, endTime: round.endTime, nextStartTime: round.nextStartTime || null,
             status: round.status, isOpen: round.isOpen, serverTime: new Date(now).toISOString(),
-            settings: round.settings, prizeDistribution: round.prizeDistribution,
+            settings: round.settings, prizeDistribution: round.prizeDistribution, settingsSource: round.settingsSource,
             gameStatus: game.status || (game.isActive === true ? 'active' : 'inactive') });
     } catch (error) {
         if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
@@ -358,7 +358,7 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
     let joinRow;
     try {
         const { game, round, now } = await readAuthoritativeGameRound(gameId);
-        if (game.status !== 'active' || round.settings.enabled === false) return res.status(403).json({ error: 'This game is not accepting competition joins' });
+        if (game.status !== 'active' || game.locked === true || round.settings.enabled === false) return res.status(403).json({ error: game.locked === true ? 'This game is locked by the administrator' : 'This game is not accepting competition joins' });
         if (round.roundId !== roundId) return res.status(409).json({ code: 'ROUND_CHANGED', error: 'This is not the current round' });
         if (!round.isOpen || now >= round.endTimeMs) return res.status(410).json({ code: 'ROUND_ENDED', error: 'The round has ended' });
         const entryFee = Number(round.settings.entryFee ?? 100);

@@ -1548,6 +1548,11 @@
                 showToast('This round has ended. Wait for the next round.', 'warning');
                 return;
             }
+            const gameContentUrl = getGameContentUrl(game);
+            if (!gameContentUrl) {
+                showToast('Set a valid Game URL in Admin Game Management before launching competition.', 'error');
+                return;
+            }
 
             if (activeGameWindow && !activeGameWindow.closed) {
                 activeGameWindow.focus();
@@ -1647,7 +1652,8 @@
                 const gameUrl = wrapperUrl + '?game=' + encodeURIComponent(gameId) + '&user=' +
                     encodeURIComponent(currentUser.uid) + '&round=' + encodeURIComponent(round.roundNumber) +
                     '&roundId=' + encodeURIComponent(roundId) + '&roundEnd=' + encodeURIComponent(round.endTime) +
-                    '&serverTime=' + encodeURIComponent(new Date(Date.now() + serverClockOffsetMs).toISOString());
+                    '&serverTime=' + encodeURIComponent(new Date(Date.now() + serverClockOffsetMs).toISOString()) +
+                    '&gameUrl=' + encodeURIComponent(gameContentUrl);
                 popup.location.replace(gameUrl);
                 showToast('🎮 Your one competition attempt is starting. Good luck!', 'success');
                 processGames(latestGamesSnapshot);
@@ -1782,9 +1788,14 @@
 
             // ===== DETERMINE WHICH WRAPPER TO USE =====
             const wrapperUrl = getGameWrapperUrl(game);
+            const gameContentUrl = getGameContentUrl(game);
+            if (!gameContentUrl) {
+                showToast('Add a valid Game URL in Admin Game Management before launching this game.', 'error');
+                return;
+            }
             console.log(`🎮 Launching ${game.name} DEMO with wrapper: ${wrapperUrl}`);
 
-            const demoUrl = `${wrapperUrl}?demo=true&game=${encodeURIComponent(gameId)}`;
+            const demoUrl = `${wrapperUrl}?demo=true&game=${encodeURIComponent(gameId)}&gameUrl=${encodeURIComponent(gameContentUrl)}`;
             const demoWindow = window.open(demoUrl, '_blank');
             
             if (!demoWindow) {
@@ -1825,9 +1836,29 @@
                 }
             }
             
-            // If no match, use the default wrapper
-            console.log(`🔍 No specific wrapper found for "${gameName}", using default`);
+            // The generic wrapper is retained for games that have an explicitly configured URL.
+            console.log(`🔍 Using generic wrapper for "${gameName}"`);
             return wrapperMap.default;
+        }
+
+        // The Admin Game URL is the actual playable asset, not a decorative field.
+        // Known bundled games retain safe defaults for existing records that predate this setting.
+        function getGameContentUrl(game) {
+            const configured = String(game?.url || '').trim();
+            const name = String(game?.name || '').toLowerCase();
+            const fallback = name.includes('flappy') ? '/games/flappybird/index.html'
+                : (name.includes('ninja') ? '/games/ninja-run/index.html' : '');
+            const candidate = configured || fallback;
+            if (!candidate) return '';
+            try {
+                const parsed = new URL(candidate, window.location.href);
+                if (!['https:', 'http:'].includes(parsed.protocol)) return '';
+                if (window.location.protocol === 'https:' && parsed.protocol !== 'https:') return '';
+                return parsed.href;
+            } catch (error) {
+                console.error('Invalid Admin-configured game URL:', error);
+                return '';
+            }
         }
         // ========================================
         // LATEST ROUND RESULTS + ARCHIVE
