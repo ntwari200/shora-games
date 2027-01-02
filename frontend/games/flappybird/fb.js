@@ -32,6 +32,7 @@ var reportShoraGameOver = function(){
 	if(isShoraDemo || !shoraAttemptStarted || shoraGameOverReported) return;
 	shoraGameOverReported = true;
 	shoraCompetitionTerminal = true;
+	death = 1;
 	if(animation) { clearInterval(animation); animation = null; }
 	sendShoraGameEvent('gameOver');
 };
@@ -278,9 +279,14 @@ var anim = function(){
 }
 
 var jump = function(){
-	// A competition attempt is single-use. Ignore every input after Game Over or round closure.
-	if(!isShoraDemo && (shoraRoundClosed || shoraCompetitionTerminal || (shoraAttemptStarted && shoraGameOverReported))) return;
+	// Competition is a one-attempt state machine. Never reset a started attempt.
+	// Demo mode is intentionally replayable.
+	if(!isShoraDemo){
+		if(shoraRoundClosed || shoraCompetitionTerminal || shoraGameOverReported) return;
+		if(shoraAttemptStarted && death) return;
+	}
 	if(death){
+		if(!isShoraDemo && shoraAttemptStarted) return;
 		dist = 0;
 		birdY = (height - 112) / 2;
 		birdF = 0;
@@ -297,13 +303,15 @@ var jump = function(){
 			pipes.push(Math.floor(Math.random() * (height - 300 - delta) + 10));
 			pipesDir.push((Math.random() > 0.5));
 		}
-		if(!isShoraDemo && shoraAttemptStarted) return;
-		shoraAttemptStarted = true;
-		shoraGameOverReported = false;
-		sendShoraGameEvent('gameStarted');
+		if(!isShoraDemo){
+			shoraAttemptStarted = true;
+			shoraGameOverReported = false;
+			shoraCompetitionTerminal = false;
+			sendShoraGameEvent('gameStarted');
+		}
 		anim();
 	}
-	birdV = 6;
+	if(!death && (!shoraRoundClosed && (!shoraCompetitionTerminal || isShoraDemo))) birdV = 6;
 }
 
 // Accept only wrapper lifecycle commands from the same-origin parent.
