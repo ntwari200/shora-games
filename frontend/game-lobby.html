@@ -946,7 +946,7 @@
                 const attemptStorageKey = currentRound?.roundId
                     ? 'shoraAttemptToken:' + id + ':' + currentRound.roundId
                     : '';
-                const resumableAttemptToken = attemptStorageKey ? sessionStorage.getItem(attemptStorageKey) : null;
+                const resumableAttemptToken = attemptStorageKey ? localStorage.getItem(attemptStorageKey) : null;
                 const userHasPlayed = Boolean(currentRoundPlayerRecord?.hasPlayed === true ||
                     ((currentRoundPlayerRecord?.attemptStartedAt || currentRoundPlayerRecord?.attemptClaimed === true) && !resumableAttemptToken));
                 
@@ -1551,7 +1551,7 @@
                 const snapshot = await get(playerRef);
                 if (!snapshot.exists()) { popup.close(); showToast('Please join the round first!', 'error'); return; }
                 const player = snapshot.val() || {};
-                let attemptToken = sessionStorage.getItem(storageKey);
+                let attemptToken = localStorage.getItem(storageKey);
                 const isRecovery = Boolean(attemptToken && player.attemptStartedAt && player.hasPlayed !== true);
                 if (player.hasPlayed === true || (player.attemptStartedAt && !attemptToken) || (player.attemptClaimed === true && !attemptToken)) {
                     popup.close();
@@ -1581,7 +1581,7 @@
                     }
                     if (!result.attemptToken) throw new Error('The server did not return an attempt token');
                     attemptToken = result.attemptToken;
-                    sessionStorage.setItem(storageKey, attemptToken);
+                    localStorage.setItem(storageKey, attemptToken);
                 }
                 attemptTokens[gameId + '/' + roundId] = attemptToken;
 
@@ -1645,7 +1645,7 @@
                 if (!currentUser || data.userId !== currentUser.uid) return;
                 const startKey = data.gameId + '/' + data.roundId;
                 const startStorageKey = 'shoraAttemptToken:' + data.gameId + ':' + data.roundId;
-                const startToken = attemptTokens[startKey] || sessionStorage.getItem(startStorageKey);
+                const startToken = attemptTokens[startKey] || localStorage.getItem(startStorageKey);
                 if (!startToken) return;
                 try {
                     const startIdToken = await currentUser.getIdToken();
@@ -1660,7 +1660,7 @@
                     if (attemptHeartbeatTimers[heartbeatKey]) clearInterval(attemptHeartbeatTimers[heartbeatKey]);
                     attemptHeartbeatTimers[heartbeatKey] = setInterval(async () => {
                         if (!currentUser) return;
-                        const token = attemptTokens[heartbeatKey] || sessionStorage.getItem(startStorageKey);
+                        const token = attemptTokens[heartbeatKey] || localStorage.getItem(startStorageKey);
                         if (!token) { clearInterval(attemptHeartbeatTimers[heartbeatKey]); delete attemptHeartbeatTimers[heartbeatKey]; return; }
                         if (activeGameWindow && activeGameWindow.closed && !interruptedAttemptKeys[heartbeatKey]) {
                             interruptedAttemptKeys[heartbeatKey] = true;
@@ -1703,7 +1703,7 @@
             if (data.type !== 'shoraCompetitionScore') return;
             const attemptKey = data.gameId + '/' + data.roundId;
             const storageKey = 'shoraAttemptToken:' + data.gameId + ':' + data.roundId;
-            const attemptToken = attemptTokens[attemptKey] || sessionStorage.getItem(storageKey);
+            const attemptToken = attemptTokens[attemptKey] || localStorage.getItem(storageKey);
             // After a lobby refresh the Window reference is lost, but the one-use
             // server token remains in this tab's session storage and is still required.
             if (activeGameWindow && event.source !== activeGameWindow) return;
@@ -1736,7 +1736,7 @@
                 delete attemptHeartbeatTimers[attemptKey];
                 delete interruptedAttemptKeys[attemptKey];
                 delete attemptTokens[attemptKey];
-                sessionStorage.removeItem(storageKey);
+                localStorage.removeItem(storageKey);
                 event.source.postMessage({ type: 'competitionScoreSaved', bestScore: result.score }, window.location.origin);
                 showToast('Competition score saved: ' + result.score, 'success');
                 processGames(latestGamesSnapshot);
