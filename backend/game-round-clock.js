@@ -25,7 +25,22 @@ function kigaliMidnightUtc(nowMs) {
     return Date.UTC(parts.year, parts.month - 1, parts.day) - KIGALI_UTC_OFFSET_MS;
 }
 
-function resolveGameRound({ gameId, game, now = Date.now(), legacyIdCutoverAt = null }) {
+function resolveLegacyGameRound({ gameId, game, now = Date.now() }) {
+    if (typeof gameId !== 'string' || !gameId.trim()) throw new TypeError('gameId is required');
+    if (!game || typeof game !== 'object') throw new TypeError('game settings are required');
+    const nowMs = now instanceof Date ? now.getTime() : Number(now);
+    if (!Number.isFinite(nowMs)) throw new TypeError('now must be a valid timestamp');
+    const durationMinutes = positiveDuration(game.roundSettings?.duration);
+    const durationMs = durationMinutes * 60_000;
+    const dayStartMs = kigaliMidnightUtc(nowMs);
+    const index = Math.floor((nowMs - dayStartMs) / durationMs);
+    const roundStartMs = dayStartMs + index * durationMs;
+    return Object.freeze({ gameId, roundId: `round_${index + 1}`, roundNumber: index + 1,
+        startTime: new Date(roundStartMs).toISOString(), endTime: new Date(roundStartMs + durationMs).toISOString(),
+        startTimeMs: roundStartMs, endTimeMs: roundStartMs + durationMs, durationMinutes });
+}
+
+function resolveGameRound({ gameId, game, now = Date.now(), legacyIdCutoverAt = null, scheduleState = null }) {
     if (typeof gameId !== 'string' || !gameId.trim()) {
         throw new TypeError('gameId is required');
     }
@@ -65,12 +80,29 @@ function resolveGameRound({ gameId, game, now = Date.now(), legacyIdCutoverAt = 
         roundStartMs = dayStartMs + index * durationMs;
         preserveLegacyId = roundStartMs < cutoverMs;
     } else {
-        // After cutover (or in isolated tests without a cutover), rounds run
-        // continuously. No midnight cap and no daily round-number reset.
-        const anchorMs = hasCutover ? cutoverMs : CONTINUOUS_SCHEDULE_EPOCH_MS;
+        // A durable per-game state may move the next round anchor forward after
+        // settlement, including a configured 5/10-second break.
+        const stateAnchorMs = scheduleState?.scheduleAnchorAt ? Date.parse(scheduleState.scheduleAnchorAt) : NaN;
+        const breakUntilMs = scheduleState?.breakUntil ? Date.parse(scheduleState.breakUntil) : NaN;
+        if (Number.isFinite(breakUntilMs) && nowMs < breakUntilMs && scheduleState?.previousRound) {
+            const previous = scheduleState.previousRound;
+            return Object.freeze({
+                gameId, roundId: previous.roundId, roundNumber: Number(previous.roundNumber || 0),
+                timeZone: TIME_ZONE, startTime: previous.startTime, endTime: new Date(breakUntilMs).toISOString(),
+                startTimeMs: Date.parse(previous.startTime), endTimeMs: breakUntilMs,
+                nextStartTime: new Date(breakUntilMs).toISOString(), status: 'break', isOpen: false, isEnded: true,
+                settings: Object.freeze({ ...settings }), prizeDistribution: Object.freeze({
+                    ...(game.prizeDistribution || {})
+                }), settingsSource: 'current'
+            });
+        }
+        const anchorMs = Number.isFinite(stateAnchorMs) ? stateAnchorMs : (hasCutover ? cutoverMs : CONTINUOUS_SCHEDULE_EPOCH_MS);
+        const anchorRound = Number.isSafeInteger(Number(scheduleState?.nextRoundNumber)) && Number(scheduleState?.nextRoundNumber) > 0
+            ? Number(scheduleState.nextRoundNumber) : 1;
         const elapsed = nowMs - anchorMs;
-        roundNumber = Math.floor(elapsed / durationMs) + 1;
-        roundStartMs = anchorMs + (roundNumber - 1) * durationMs;
+        const offset = Math.floor(elapsed / durationMs);
+        roundNumber = anchorRound + offset;
+        roundStartMs = anchorMs + offset * durationMs;
     }
 
     const roundEndMs = roundStartMs + durationMs;
@@ -99,4 +131,4 @@ function resolveGameRound({ gameId, game, now = Date.now(), legacyIdCutoverAt = 
     });
 }
 
-module.exports = { resolveGameRound, TIME_ZONE };
+module.exports = { resolveGameRound, resolveLegacyGameRound, TIME_ZONE };
