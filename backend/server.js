@@ -351,7 +351,7 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)
                  RETURNING *`,
                 [gameId, roundId, uid, entryFee, String(game.name || ''), round.startTime, round.endTime,
-                    JSON.stringify({ ...(round.settings || {}), scoreConfig: game.scoreConfig || {} }), JSON.stringify(round.prizeDistribution || {})]
+                    JSON.stringify({ ...(round.settings || {}), scoreConfig: game.scoreConfig || {}, integrationConfig: game.integrationConfig || { recoveryGraceSeconds: 120, attemptsPerRound: 1 } }), JSON.stringify(round.prizeDistribution || {})]
             );
             joinRow = inserted.rows[0];
         }
@@ -363,7 +363,7 @@ app.post('/api/games/:gameId/rounds/:roundId/join', requireFirebaseUser, async (
                  prize_distribution_snapshot = CASE WHEN prize_distribution_snapshot = '{}'::jsonb THEN $6::jsonb ELSE prize_distribution_snapshot END
              WHERE id = $1`,
             [joinRow.id, String(game.name || ''), round.startTime, round.endTime,
-                JSON.stringify({ ...(round.settings || {}), scoreConfig: game.scoreConfig || {} }), JSON.stringify(round.prizeDistribution || {})]
+                JSON.stringify({ ...(round.settings || {}), scoreConfig: game.scoreConfig || {}, integrationConfig: game.integrationConfig || { recoveryGraceSeconds: 120, attemptsPerRound: 1 } }), JSON.stringify(round.prizeDistribution || {})]
         );
         await client.query('COMMIT');
         client.release();
