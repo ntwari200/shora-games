@@ -1553,9 +1553,10 @@
                 if (!snapshot.exists()) { popup.close(); showToast('Please join the round first!', 'error'); return; }
                 const player = snapshot.val() || {};
                 let attemptToken = sessionStorage.getItem(storageKey);
-                if (player.hasPlayed === true || player.attemptStartedAt || (player.attemptClaimed === true && !attemptToken)) {
+                const isRecovery = Boolean(attemptToken && player.attemptStartedAt && player.hasPlayed !== true);
+                if (player.hasPlayed === true || (player.attemptStartedAt && !attemptToken) || (player.attemptClaimed === true && !attemptToken)) {
                     popup.close();
-                    showToast('Your one competition attempt has already been claimed or used.', 'error');
+                    showToast('Your one competition attempt has already been claimed or used. Recovery requires the original session token.', 'error');
                     processGames(latestGamesSnapshot);
                     return;
                 }
@@ -1585,18 +1586,38 @@
                 }
                 attemptTokens[gameId + '/' + roundId] = attemptToken;
 
+                // Re-authorize the same started attempt after reconnect. The server
+                // accepts this only while the original two-minute recovery window
+                // and original round deadline are both still open.
+                if (isRecovery) {
+                    const auth = await currentUser.getIdToken();
+                    const resumeResponse = await fetch(GAME_ROUND_API_BASE + '/games/' + encodeURIComponent(gameId) +
+                        '/rounds/' + encodeURIComponent(roundId) + '/attempt/start', {
+                        method: 'POST',
+                        headers: { 'Authorization': 'Bearer ' + auth, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ attemptToken })
+                    });
+                    if (!resumeResponse.ok) {
+                        popup.close();
+                        showToast('Your recovery window has expired or the round has closed.', 'error');
+                        return;
+                    }
+                }
+
                 const gameKey = game.name.toLowerCase().replace(/\s/g, '');
-                sessionStorage.setItem(gameKey + 'FreshStart', 'true');
-                sessionStorage.removeItem(gameKey + 'GameStarted');
-                sessionStorage.removeItem(gameKey + 'AutoSubmitted');
-                sessionStorage.removeItem(gameKey + 'Disconnected');
-                sessionStorage.removeItem(gameKey + 'DisconnectTime');
-                sessionStorage.removeItem(gameKey + 'Score');
-                sessionStorage.removeItem(gameKey + 'Played');
-                sessionStorage.removeItem(gameKey + 'FinalScore');
-                sessionStorage.removeItem(gameKey + 'Complete');
-                sessionStorage.removeItem(gameKey + 'Cheated');
-                sessionStorage.removeItem(gameKey + 'TimerExpired');
+                if (!isRecovery) {
+                    sessionStorage.setItem(gameKey + 'FreshStart', 'true');
+                    sessionStorage.removeItem(gameKey + 'GameStarted');
+                    sessionStorage.removeItem(gameKey + 'AutoSubmitted');
+                    sessionStorage.removeItem(gameKey + 'Disconnected');
+                    sessionStorage.removeItem(gameKey + 'DisconnectTime');
+                    sessionStorage.removeItem(gameKey + 'Score');
+                    sessionStorage.removeItem(gameKey + 'Played');
+                    sessionStorage.removeItem(gameKey + 'FinalScore');
+                    sessionStorage.removeItem(gameKey + 'Complete');
+                    sessionStorage.removeItem(gameKey + 'Cheated');
+                    sessionStorage.removeItem(gameKey + 'TimerExpired');
+                }
                 // The backend's one-time attempt record is authoritative; no client write to protected /users.
 
                 const wrapperUrl = getGameWrapperUrl(game);
