@@ -873,6 +873,11 @@ app.post('/api/games/:gameId/rounds/:roundId/attempt/interrupted', requireFireba
             [gameId, roundId, uid, tokenHash]
         );
         if (!result.rows.length) return res.status(409).json({ code: 'ATTEMPT_NOT_RECOVERABLE', error: 'Attempt cannot enter recovery' });
+        await firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid).update({
+            attemptStatus: 'interrupted',
+            interruptedAt: new Date().toISOString(),
+            recoveryDeadlineAt: result.rows[0].recovery_deadline_at
+        });
         return res.json({ interrupted: true, attemptId: String(result.rows[0].id), recoveryDeadline: result.rows[0].recovery_deadline_at, roundDeadline: result.rows[0].round_end_at });
     } catch (error) {
         console.error('Unable to mark attempt interrupted:', error);
@@ -903,6 +908,11 @@ app.post('/api/games/:gameId/rounds/:roundId/attempt/resume', requireFirebaseUse
             [gameId, roundId, uid, tokenHash]
         );
         if (!result.rows.length) return res.status(409).json({ code: 'RECOVERY_EXPIRED', error: 'The two-minute recovery window has expired or this attempt is no longer recoverable' });
+        await firebaseDb.ref('rounds/' + gameId + '/' + roundId + '/players/' + uid).update({
+            attemptStatus: 'active',
+            interruptedAt: null,
+            recoveryDeadlineAt: null
+        });
         return res.json({ resumed: true, sameAttempt: true, attemptId: String(result.rows[0].id), startedAt: result.rows[0].started_at, roundDeadline: result.rows[0].round_end_at });
     } catch (error) {
         if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
