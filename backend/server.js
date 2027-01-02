@@ -693,7 +693,7 @@ app.post('/api/internal/game-rounds/finalize', async (req, res) => {
             const nextStartMs = Date.now() + breakSeconds * 1000;
             const currentRoundNumber = Number(first.round_number || dueRound.round_number || 1);
             await client.query(
-                'UPDATE game_round_clock_state SET schedule_anchor_at = $2, next_round_number = $3, break_until = CASE WHEN $4 > 0 THEN $2 ELSE NULL END, previous_round_id = $5, previous_round_number = $6, previous_round_start_at = $7, previous_round_end_at = $8, updated_at = NOW() WHERE game_id = $1',
+                'UPDATE game_round_clock_state SET schedule_anchor_at = $2::timestamptz, next_round_number = $3, break_until = CASE WHEN $4 > 0 THEN $2::timestamptz ELSE NULL END, previous_round_id = $5, previous_round_number = $6, previous_round_start_at = $7::timestamptz, previous_round_end_at = $8::timestamptz, updated_at = NOW() WHERE game_id = $1',
                 [dueRound.game_id, new Date(nextStartMs).toISOString(), currentRoundNumber + 1, breakSeconds,
                     dueRound.round_id, currentRoundNumber, first.round_started_at, first.round_end_at]
             );
