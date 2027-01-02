@@ -13,7 +13,7 @@ const formatter = new Intl.DateTimeFormat('en-CA', {
 function positiveDuration(value) {
     const duration = Number(value);
     if (!Number.isFinite(duration)) return 15;
-    return Math.max(5, Math.min(1440, duration));
+    return Math.max(5, Math.min(60, duration));
 }
 
 function kigaliMidnightUtc(nowMs) {
