@@ -297,7 +297,10 @@ app.get('/api/games/:gameId/rounds/:roundId/players/summary', requireFirebaseUse
             player: ownRecord ? {
                 hasPlayed: ownRecord.hasPlayed === true,
                 attemptClaimed: ownRecord.attemptClaimed === true,
-                attemptStartedAt: ownRecord.attemptStartedAt || null
+                attemptStartedAt: ownRecord.attemptStartedAt || null,
+                attemptStatus: ownRecord.attemptStatus || (ownRecord.hasPlayed === true ? 'completed' : (ownRecord.attemptStartedAt ? 'active' : 'not_started')),
+                interruptedAt: ownRecord.interruptedAt || null,
+                recoveryDeadlineAt: ownRecord.recoveryDeadlineAt || null
             } : null
         });
     } catch (error) {
